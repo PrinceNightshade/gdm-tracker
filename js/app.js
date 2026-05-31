@@ -376,14 +376,6 @@ function renderGoals() {
   const profileFilled = !!(profile.sex && profile.birthYear && profile.heightFt);
 
   // ── Profile Section ──
-  const activityOptions = [
-    ['sedentary', 'Sedentary (desk job)'],
-    ['light', 'Light (1-3 days/wk)'],
-    ['moderate', 'Moderate (3-5 days/wk)'],
-    ['active', 'Active (6-7 days/wk)'],
-    ['very_active', 'Very Active (2x/day)'],
-  ];
-
   const saveProfile = (input) => {
     const updated = {};
     const activeSex = ui.$('.toggle-btn.active', container);
@@ -394,8 +386,6 @@ function renderGoals() {
     updated.heightFt = ftInput.value ? parseInt(ftInput.value) : null;
     const inInput = ui.$('[data-profile="heightIn"]', container);
     updated.heightIn = inInput.value ? parseInt(inInput.value) : null;
-    const actInput = ui.$('[data-profile="activityLevel"]', container);
-    updated.activityLevel = actInput.value;
     store.saveProfile(updated);
     fb.pushProfile(updated);
 
@@ -410,33 +400,8 @@ function renderGoals() {
       return;
     }
 
-    // Auto-apply TDEE the first time profile is fully filled in (still at defaults)
-    const suggested = store.getSuggestedGoals();
-    let toastMsg = 'Saved';
-    if (suggested && store.goalsAreDefaults()) {
-      const newGoals = { ...store.getGoals(), calories: suggested.calories, protein: suggested.protein, carbs: suggested.carbs, fat: suggested.fat };
-      store.saveGoals(newGoals);
-      fb.pushGoals(newGoals);
-      toastMsg = 'Goals updated from TDEE';
-      // Re-render so updated nutrition values appear
-      renderGoals();
-      showToast(toastMsg);
-      return;
-    }
     flashSaved(input);
   };
-
-  const activitySelect = ui.el('select', {
-    className: 'input-select',
-    dataset: { profile: 'activityLevel' },
-    onChange: (e) => saveProfile(e.target),
-  },
-    activityOptions.map(([val, label]) => {
-      const opt = ui.el('option', { value: val, textContent: label });
-      if (profile.activityLevel === val) opt.selected = true;
-      return opt;
-    })
-  );
 
   const currentWeight = store.getWeight(ui.todayStr());
   const profileSummary = profileFilled
@@ -496,10 +461,6 @@ function renderGoals() {
       ]),
     ]),
     ui.el('div', { className: 'goal-row' }, [
-      ui.el('label', { textContent: 'Activity' }),
-      activitySelect,
-    ]),
-    ui.el('div', { className: 'goal-row' }, [
       ui.el('label', { textContent: 'Current weight' }),
       ui.el('div', { className: 'height-inputs' }, [
         ui.el('input', {
@@ -519,57 +480,13 @@ function renderGoals() {
 
   container.appendChild(ui.collapsible('Profile', profileSummary, profileContent, { startOpen: !profileFilled }));
 
-  // ── TDEE Suggestion ──
-  const suggested = store.getSuggestedGoals();
-  if (suggested) {
-    const isAdjusted = suggested.description !== 'maintenance';
-    const tdeeSummary = `TDEE ${suggested.tdee} cal/day`;
-
-    const tdeeContent = ui.el('div', { className: 'collapsible-content tdee-suggestion-inner' }, [
-      ui.el('div', { className: 'tdee-header' }, [
-        ui.el('span', { className: 'tdee-label', textContent: 'Estimated TDEE' }),
-        ui.el('span', { className: 'tdee-value', textContent: `${suggested.tdee} cal/day` }),
-      ]),
-      isAdjusted
-        ? ui.el('div', { className: 'tdee-adjusted' }, [
-            ui.el('span', { className: 'tdee-adjusted-label', textContent: 'Suggested intake' }),
-            ui.el('span', { className: 'tdee-adjusted-value', textContent: `${suggested.targetCals} cal/day` }),
-            ui.el('span', { className: 'tdee-adjusted-desc', textContent: suggested.description }),
-          ])
-        : null,
-      ui.el('div', { className: 'tdee-detail', textContent: `BMR: ${suggested.bmr} cal — Macros: ${suggested.protein}g protein, ${suggested.carbs}g carbs, ${suggested.fat}g fat` }),
-      ui.el('button', {
-        className: 'btn-secondary btn-apply-tdee',
-        textContent: 'Apply as my goals',
-        onClick: () => {
-          const current = store.getGoals();
-          const tdeeGoals = {
-            ...current,
-            calories: suggested.calories,
-            protein: suggested.protein,
-            carbs: suggested.carbs,
-            fat: suggested.fat,
-          };
-          store.saveGoals(tdeeGoals);
-          fb.pushGoals(tdeeGoals);
-          showToast('Goals updated from TDEE');
-          renderGoals();
-        },
-      }),
-    ]);
-
-    container.appendChild(ui.collapsible('TDEE Estimate', tdeeSummary, tdeeContent, { startOpen: false }));
-  }
-
-  // ── Nutrition Goals ──
-  const goalsCustomized = goals.calories !== 2000 || goals.protein !== 150 || goals.carbs !== 200 || goals.fat !== 65;
-  const goalsSummary = `${goals.calories} cal · ${goals.protein}p · ${goals.carbs}c · ${goals.fat}f`;
-
+  // ── Carb-first goals ──
+  // One save handler for every numeric goal input. Carbs is the hero metric;
+  // calories are kept for context but demoted. Glucose targets save separately.
   const saveNutritionGoals = (input) => {
     const updated = { ...store.getGoals() };
     ui.$$('.input-goal[data-key]', container).forEach(inp => {
       const k = inp.dataset.key;
-      if (k === 'weightGoal') return; // handled in its own section
       const val = inp.value.trim();
       updated[k] = parseInt(val) || 0;
     });
@@ -578,52 +495,96 @@ function renderGoals() {
     flashSaved(input);
   };
 
-  const nutritionContent = ui.el('div', { className: 'collapsible-content' },
-    ['calories', 'protein', 'carbs', 'fat'].map(key => {
-      const unitLabel = key === 'calories' ? 'cal' : 'g';
-      return ui.el('div', { className: 'goal-row' }, [
-        ui.el('label', { textContent: `${ui.capitalize(key)} (${unitLabel})` }),
-        ui.el('input', {
-          type: 'number',
-          className: 'input-goal',
-          value: String(goals[key]),
-          dataset: { key },
-          onBlur: (e) => saveNutritionGoals(e.target),
-        }),
-      ]);
+  const goalRow = (label, key, unit) => ui.el('div', { className: 'goal-row' }, [
+    ui.el('label', { textContent: `${label} (${unit})` }),
+    ui.el('input', {
+      type: 'number',
+      className: 'input-goal',
+      value: goals[key] != null ? String(goals[key]) : '',
+      dataset: { key },
+      onBlur: (e) => saveNutritionGoals(e.target),
     }),
-  );
+  ]);
 
-  container.appendChild(ui.collapsible('Nutrition Goals', goalsSummary, nutritionContent, { startOpen: !goalsCustomized }));
+  // Daily carb budget — the hero metric
+  const carbContent = ui.el('div', { className: 'collapsible-content' }, [
+    goalRow('Daily carbs', 'carbs', 'g'),
+  ]);
+  container.appendChild(ui.collapsible('Daily Carb Budget', `${goals.carbs}g / day`, carbContent, { startOpen: true }));
 
-  // ── Weight Goal ──
-  const weightSummary = goals.weightGoal ? `Target: ${goals.weightGoal} lbs` : null;
+  // Per-meal carb budgets (GDM is managed per meal, not just per day)
+  const mealCarbContent = ui.el('div', { className: 'collapsible-content' }, [
+    goalRow('Breakfast', 'carbsBreakfast', 'g'),
+    goalRow('Lunch', 'carbsLunch', 'g'),
+    goalRow('Dinner', 'carbsDinner', 'g'),
+    goalRow('Snacks', 'carbsSnack', 'g'),
+  ]);
+  const mealCarbSummary = [goals.carbsBreakfast, goals.carbsLunch, goals.carbsDinner, goals.carbsSnack]
+    .map(v => (v != null ? v : '-')).join(' / ') + ' g';
+  container.appendChild(ui.collapsible('Per-Meal Carb Budgets', mealCarbSummary, mealCarbContent, { startOpen: false }));
 
-  const saveWeightGoal = (input) => {
-    const val = input.value.trim();
-    const current = store.getGoals();
-    const wGoals = { ...current, weightGoal: val ? parseFloat(val) : null };
-    store.saveGoals(wGoals);
-    fb.pushGoals(wGoals);
-    flashSaved(input);
+  // Secondary nutrition — protein/fat/sugar, with calories for context only
+  const otherContent = ui.el('div', { className: 'collapsible-content' }, [
+    goalRow('Protein', 'protein', 'g'),
+    goalRow('Fat', 'fat', 'g'),
+    goalRow('Added sugar', 'addedSugars', 'g'),
+    goalRow('Calories', 'calories', 'cal'),
+  ]);
+  container.appendChild(ui.collapsible('Other Nutrition', `${goals.protein}g protein, ${goals.fat}g fat`, otherContent, { startOpen: false }));
+
+  // ── Glucose Targets (set by her OB; doctor-configurable) ──
+  const glucose = store.getGlucoseTargets();
+
+  const saveGlucoseGoals = (input) => {
+    const updated = { ...store.getGoals() };
+    const f = ui.$('[data-glucose="fasting"]', container);
+    const p = ui.$('[data-glucose="postMeal"]', container);
+    if (f) updated.glucoseFasting = parseInt(f.value) || 0;
+    if (p) updated.glucosePostMeal = parseInt(p.value) || 0;
+    const activeWin = ui.$('.glucose-window .toggle-btn.active', container);
+    if (activeWin) updated.postMealWindow = parseInt(activeWin.dataset.value);
+    store.saveGoals(updated);
+    fb.pushGoals(updated);
+    if (input) flashSaved(input);
   };
 
-  const weightContent = ui.el('div', { className: 'collapsible-content' }, [
+  const windowToggle = ui.el('div', { className: 'toggle-group glucose-window' }, [1, 2].map(h =>
+    ui.el('button', {
+      className: `toggle-btn ${glucose.window === h ? 'active' : ''}`,
+      textContent: `${h} hr`,
+      dataset: { value: String(h) },
+      onClick: (e) => { selectToggle(e.target); saveGlucoseGoals(); },
+    })
+  ));
+
+  const glucoseContent = ui.el('div', { className: 'collapsible-content' }, [
     ui.el('div', { className: 'goal-row' }, [
-      ui.el('label', { textContent: 'Target weight (lbs)' }),
+      ui.el('label', { textContent: 'Fasting / pre-meal (mg/dL)' }),
       ui.el('input', {
         type: 'number',
         className: 'input-goal',
-        value: goals.weightGoal ? String(goals.weightGoal) : '',
-        placeholder: '—',
-        step: '0.1',
-        dataset: { key: 'weightGoal' },
-        onBlur: (e) => saveWeightGoal(e.target),
+        value: String(glucose.fasting),
+        dataset: { glucose: 'fasting' },
+        onBlur: (e) => saveGlucoseGoals(e.target),
       }),
+    ]),
+    ui.el('div', { className: 'goal-row' }, [
+      ui.el('label', { textContent: 'Post-meal (mg/dL)' }),
+      ui.el('input', {
+        type: 'number',
+        className: 'input-goal',
+        value: String(glucose.postMeal),
+        dataset: { glucose: 'postMeal' },
+        onBlur: (e) => saveGlucoseGoals(e.target),
+      }),
+    ]),
+    ui.el('div', { className: 'goal-row' }, [
+      ui.el('label', { textContent: 'Test after meals' }),
+      windowToggle,
     ]),
   ]);
 
-  container.appendChild(ui.collapsible('Weight Goal', weightSummary, weightContent, { startOpen: !goals.weightGoal }));
+  container.appendChild(ui.collapsible('Glucose Targets', `Fasting <${glucose.fasting}, ${glucose.window}hr <${glucose.postMeal} mg/dL`, glucoseContent, { startOpen: false }));
 
   // AI Food Analysis collapsible — paused pending monetization decision
 }

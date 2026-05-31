@@ -48,8 +48,14 @@ repo for rationale.
 ## Phase roadmap
 - [x] **Phase 0 — Fork & rebrand.** Copy app to `gdm-tracker`, rewire `/meal-tracker`
       → `/gdm-tracker` base paths, manifest/SW/title rebrand, fresh git repo.
-- [ ] **Phase 1 — Carb-first reframe.** Carbs hero metric; per-meal carb targets +
-      glucose targets + post-meal window on Goals; remove TDEE/deficit framing.
+- [x] **Phase 1 — Carb-first reframe.** Carbs is the hero ring (green at/under
+      budget, red over); calories demoted into the macro grid. Goals page rebuilt:
+      Daily Carb Budget, Per-Meal Carb Budgets (B/L/D/Snack), Other Nutrition
+      (protein/fat/sugar/calories), and Glucose Targets (fasting + post-meal +
+      1hr/2hr window, all doctor-configurable). Removed TDEE/activity-level/
+      weight-goal machinery from Goals. New store helpers: `getMealCarbTarget`,
+      `getGlucoseTargets`, `getMealCarbs`. (Weight tab still present — replaced in
+      Phase 2.)
 - [ ] **Phase 2 — Glucose tab.** Replaces Weight. Fast entry, reading types,
       color-coded vs targets, day-grouped history with in-range count.
 - [ ] **Phase 3 — Meal ↔ glucose insights.** Auto-pair readings to meals; spike

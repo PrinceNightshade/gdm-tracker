@@ -12,14 +12,52 @@ const KEYS = {
   hiddenRecents: 'mt_hidden_recents',
 };
 
+// Carb-first defaults for gestational diabetes. Carbs is the hero metric;
+// calories are kept (for context) but demoted. Per-meal carb budgets follow
+// common GDM guidance (lower breakfast due to morning insulin resistance).
+// Glucose targets are doctor-set — these are common defaults, overridable on Goals.
 export const DEFAULT_GOALS = {
-  calories: 2000,
-  protein: 150,
-  carbs: 200,
-  fat: 65,
+  // Carbs (g) — the hero metric
+  carbs: 175,             // daily total (GDM floor is ~175 g/day)
+  carbsBreakfast: 30,     // breakfasts run lower (AM insulin resistance)
+  carbsLunch: 45,
+  carbsDinner: 45,
+  carbsSnack: 30,         // the "snacks" bucket aggregates all snacks
+  // Secondary macros (g)
+  protein: 90,
+  fat: 70,
   addedSugars: 25,
-  weightGoal: null,
+  // Context only — not a weight-loss target (weight loss is contraindicated)
+  calories: 2200,
+  // Glucose targets (mg/dL) — set by her OB, override on the Goals page
+  glucoseFasting: 95,     // fasting / pre-meal target (<95 common)
+  glucosePostMeal: 140,   // post-meal target; 140 pairs with the 1hr window
+  postMealWindow: 1,      // hours after a meal she tests: 1 or 2
 };
+
+// Per-meal carb budget for a given meal type (null if unset).
+const MEAL_CARB_KEYS = {
+  breakfast: 'carbsBreakfast',
+  lunch: 'carbsLunch',
+  dinner: 'carbsDinner',
+  snacks: 'carbsSnack',
+};
+
+export function getMealCarbTarget(mealType) {
+  const g = getGoals();
+  const key = MEAL_CARB_KEYS[mealType];
+  return key && g[key] != null ? g[key] : null;
+}
+
+// Glucose targets bundle (always returns sane defaults merged over saved goals).
+export function getGlucoseTargets() {
+  const g = getGoals();
+  return {
+    fasting: g.glucoseFasting ?? DEFAULT_GOALS.glucoseFasting,
+    postMeal: g.glucosePostMeal ?? DEFAULT_GOALS.glucosePostMeal,
+    window: g.postMealWindow ?? DEFAULT_GOALS.postMealWindow,
+  };
+}
 
 function read(key) {
   try {
@@ -484,6 +522,18 @@ export function hideFromAllRecents(foodName) {
   for (const mealType of ['breakfast', 'lunch', 'dinner', 'snacks']) {
     hideRecentFood(mealType, foodName);
   }
+}
+
+// Carb total for a single meal type on a given day (enriched from COMMON_FOODS).
+export function getMealCarbs(dateStr, mealType) {
+  const day = getDay(dateStr);
+  let carbs = 0;
+  for (const food of day.meals[mealType] || []) {
+    const commonFood = getCommonFood(food.name);
+    const enriched = commonFood ? { ...commonFood, ...food } : food;
+    carbs += (enriched.carbs || 0) * (enriched.servings || 1);
+  }
+  return Math.round(carbs);
 }
 
 // ── Daily Totals ──

@@ -160,17 +160,20 @@ export function renderMacroCard(label, current, goal, unit = 'g', inverse = fals
 export function renderDailySummaryRings(totals, goals) {
   const container = el('div', {});
 
-  // Big calorie ring
+  // Carb-first for GDM: carbs is the hero ring. The ring renders green while at
+  // or under budget and red once over — exactly the right semantics for a carb
+  // budget (unlike a calorie target you want to "hit"). Calories are demoted to
+  // the macro grid below.
   const ringsContainer = el('div', { className: 'rings-container' });
-  ringsContainer.appendChild(renderRing(totals.calories, goals.calories, 'Calories', '', 120, 10));
+  ringsContainer.appendChild(renderRing(totals.carbs, goals.carbs || 175, 'Carbs', 'g', 120, 10));
   container.appendChild(ringsContainer);
 
-  // 4-up macro card grid (protein / carbs / fat / sugar)
+  // 4-up macro card grid (calories / protein / fat / sugar)
   const macroRow = el('div', { className: 'macro-row' });
-  macroRow.appendChild(renderMacroCard('PROTEIN', totals.protein || 0, goals.protein || 150, 'g'));
-  macroRow.appendChild(renderMacroCard('CARBS',   totals.carbs   || 0, goals.carbs   || 200, 'g'));
-  macroRow.appendChild(renderMacroCard('FAT',     totals.fat     || 0, goals.fat     || 65,  'g'));
-  // Sugar card — only if goal set; fall back to 25g default
+  macroRow.appendChild(renderMacroCard('CALORIES', totals.calories || 0, goals.calories || 2200, ''));
+  macroRow.appendChild(renderMacroCard('PROTEIN',  totals.protein  || 0, goals.protein  || 90,  'g'));
+  macroRow.appendChild(renderMacroCard('FAT',      totals.fat      || 0, goals.fat      || 70,  'g'));
+  // Sugar card — inverse coloring (low is good); fall back to 25g default
   const sugarGoal = goals.addedSugars && goals.addedSugars > 0 ? goals.addedSugars : 25;
   macroRow.appendChild(renderMacroCard('SUGAR', totals.addedSugars || 0, sugarGoal, 'g', true));
   container.appendChild(macroRow);

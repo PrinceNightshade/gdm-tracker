@@ -1,0 +1,69 @@
+# GDM Tracker — Project Guide
+
+## What this app is
+A PWA **forked from `meal-tracker`** and repurposed for **gestational diabetes (GDM)**.
+It helps a pregnant user manage GDM by logging meals **carb-first** (not calorie-first),
+logging **blood glucose** readings against doctor-set targets, and surfacing the
+**meal → glucose-response** relationship over time. Deploys to GitHub Pages at
+`PrinceNightshade/gdm-tracker` (`/gdm-tracker` base path). No backend of its own —
+Firebase for auth/sync, localStorage as the primary data store.
+
+> Forked 2026-05-31 from meal-tracker. The two apps are independent repos and deploys.
+> They currently share the same Firebase project (`meal-tracker-f3bea`); data is
+> scoped per Google account (`users/{userId}`), so accounts stay isolated.
+
+## Why this is a fork, not a mode
+Weight loss is **contraindicated in pregnancy**, so the parent app's entire weight-loss
+framing (TDEE, deficit goals, the Weight tab) is wrong here. Rather than bolt a mode
+toggle onto meal-tracker, this is a clean fork so the GDM app can speak its own language:
+carbs, glucose, and in-range rates.
+
+## Tech stack
+Identical to meal-tracker: Vanilla JS (ES modules), Firebase (Auth + Firestore),
+Service Worker PWA, GitHub Pages, Open Food Facts + USDA APIs, CSS custom properties.
+No build step — edit files directly, push to deploy.
+
+## Core design decisions (GDM-specific)
+- **Glucose unit: mg/dL.** Targets like fasting <95, 1hr post-meal <140, 2hr <120.
+  (Decided with the user; her meter/OB use mg/dL.) Not building mmol/L for v1.
+- **Targets are doctor-set and configurable.** Never hard-code fasting / post-meal
+  thresholds or the post-meal window — the OB sets these and they vary per patient.
+  Default to common values, let her override on the Goals page.
+- **Carb-first.** Carbs are the hero metric; calories demoted (kept, not deleted).
+  Goals are per-meal carb budgets (typical: ~30g breakfast, ~45g lunch/dinner, snacks).
+- **Glucose tab replaces the Weight tab.** Same localStorage + Firestore pattern.
+  Fast 4×/day entry (fasting + post-breakfast/lunch/dinner), color-coded vs targets.
+- **Meal ↔ glucose pairing is the payoff.** Auto-pair each post-meal reading to the
+  meal that preceded it (meal type + time window) to show which foods spike her.
+- **Reminders: no in-app timers.** iOS PWAs can't fire reliable notifications when
+  closed. Instead, logging a meal offers a one-tap **calendar event with a native
+  alarm** (downloadable .ics) so the OS fires the "test now" reminder. Works offline.
+
+## Inherited decisions from meal-tracker (still apply)
+Popup-only auth (no redirect); two-phase food search; `COMMON_FOODS` local array;
+SW cache auto-versioned from git SHA in CI; Pulse design system; dismiss-with-X
+sticky blocklist; Goals autosave; profile bottom-sheet. See git history / parent
+repo for rationale.
+
+## Phase roadmap
+- [x] **Phase 0 — Fork & rebrand.** Copy app to `gdm-tracker`, rewire `/meal-tracker`
+      → `/gdm-tracker` base paths, manifest/SW/title rebrand, fresh git repo.
+- [ ] **Phase 1 — Carb-first reframe.** Carbs hero metric; per-meal carb targets +
+      glucose targets + post-meal window on Goals; remove TDEE/deficit framing.
+- [ ] **Phase 2 — Glucose tab.** Replaces Weight. Fast entry, reading types,
+      color-coded vs targets, day-grouped history with in-range count.
+- [ ] **Phase 3 — Meal ↔ glucose insights.** Auto-pair readings to meals; spike
+      correlation; in-range rate over time. Reuses the insight carousel.
+- [ ] **Phase 4 — Calendar handoff.** "Remind me to test in 1hr" → .ics with alarm.
+- [ ] **Phase 5 — Doctor export.** Clean readings + meals log (CSV / printable) for OB.
+
+## Security
+Firestore rules unchanged from parent: all reads/writes scoped to `users/{userId}`
+where `request.auth.uid == userId`; unauthenticated requests denied. Project
+`meal-tracker-f3bea`. If a dedicated GDM Firebase project is created later, update
+`js/firebase.js` and the authorized domains.
+
+## Deploy
+Local scaffold only so far — **no remote repo / GitHub Pages set up yet.** When ready:
+create `PrinceNightshade/gdm-tracker`, enable Pages, confirm the CI deploy step in
+`.github/workflows/test.yml` (it auto-versions the SW cache to `gdm-tracker-<sha>`).

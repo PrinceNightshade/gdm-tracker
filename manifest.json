@@ -1,0 +1,25 @@
+{
+  "name": "GDM Tracker",
+  "short_name": "GDM",
+  "description": "Gestational diabetes companion — carb-aware meal logging and glucose tracking",
+  "start_url": "/gdm-tracker/",
+  "scope": "/gdm-tracker/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#C8FF3D",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -72,10 +72,9 @@ function userDoc(path) {
 export async function pullFromCloud(store) {
   if (!currentUser) return;
   try {
-    const [profileSnap, goalsSnap, weightSnap, glucoseSnap, favSnap, myFoodsSnap] = await Promise.all([
+    const [profileSnap, goalsSnap, glucoseSnap, favSnap, myFoodsSnap] = await Promise.all([
       getDoc(userDoc('data/profile')),
       getDoc(userDoc('data/goals')),
-      getDoc(userDoc('data/weight')),
       getDoc(userDoc('data/glucose')),
       getDoc(userDoc('data/favorites')),
       getDoc(userDoc('data/myfoods')),
@@ -86,9 +85,6 @@ export async function pullFromCloud(store) {
     if (goalsSnap.exists()) {
       const cloudGoals = goalsSnap.data();
       store.saveGoals({ ...DEFAULT_GOALS, ...cloudGoals });
-    }
-    if (weightSnap.exists()) {
-      store.replaceWeight(weightSnap.data());
     }
     if (glucoseSnap.exists()) {
       const { items } = glucoseSnap.data();
@@ -121,11 +117,6 @@ export function pushProfile(data) {
 export function pushGoals(data) {
   if (!currentUser) return;
   setDoc(userDoc('data/goals'), data).catch(e => console.warn('Push goals failed:', e));
-}
-
-export function pushWeight(allEntries) {
-  if (!currentUser) return;
-  setDoc(userDoc('data/weight'), allEntries).catch(e => console.warn('Push weight failed:', e));
 }
 
 export function pushGlucose(items) {

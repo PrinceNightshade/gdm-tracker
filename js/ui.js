@@ -489,51 +489,6 @@ export function renderMealSection(mealType, foods, { onAdd, onRemove, onToggleFa
   return section;
 }
 
-// ── Weight Chart (simple SVG) ──
-
-export function renderWeightChart(history) {
-  if (history.length < 2) {
-    return el('div', { className: 'weight-chart-empty', textContent: 'Log at least 2 weights to see a chart.' });
-  }
-
-  const W = 320, H = 140, PAD = 30;
-  const weights = history.map(e => e.weight);
-  const min = Math.min(...weights) - 1;
-  const max = Math.max(...weights) + 1;
-  const range = max - min || 1;
-
-  const points = history.map((e, i) => {
-    const x = PAD + (i / (history.length - 1)) * (W - PAD * 2);
-    const y = H - PAD - ((e.weight - min) / range) * (H - PAD * 2);
-    return { x, y, ...e };
-  });
-
-  const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
-  const firstDate = formatShortDate(history[0].date);
-  const lastDate = formatShortDate(history[history.length - 1].date);
-  const lastPoint = points[points.length - 1];
-
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.setAttribute('class', 'weight-chart');
-  svg.innerHTML = `
-    <defs>
-      <linearGradient id="w-grad" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#5BE9F0"/>
-        <stop offset="100%" stop-color="var(--accent)"/>
-      </linearGradient>
-    </defs>
-    <path d="${pathD}" fill="none" stroke="url(#w-grad)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-    ${points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="3" fill="var(--accent)"><title>${p.date}: ${p.weight} lbs</title></circle>`).join('')}
-    <circle cx="${lastPoint.x}" cy="${lastPoint.y}" r="10" fill="var(--accent)" opacity="0.15"/>
-    <text x="${PAD}" y="${H - 5}" class="chart-label">${firstDate}</text>
-    <text x="${W - PAD}" y="${H - 5}" class="chart-label" text-anchor="end">${lastDate}</text>
-    <text x="5" y="${PAD}" class="chart-label">${max.toFixed(1)}</text>
-    <text x="5" y="${H - PAD}" class="chart-label">${min.toFixed(1)}</text>
-  `;
-  return svg;
-}
-
 // ── Collapsible Section ──
 
 export function collapsible(title, summary, content, { startOpen = true } = {}) {
@@ -828,11 +783,6 @@ export function formatDate(dateStr) {
 export function formatDateCompact(dateStr) {
   const d = new Date(dateStr + 'T12:00:00');
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-function formatShortDate(dateStr) {
-  const d = new Date(dateStr + 'T12:00:00');
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 export function todayStr() {

@@ -7,7 +7,6 @@ const KEYS = {
   goals: 'mt_goals',
   favorites: 'mt_favorites',
   myFoods: 'mt_myfoods',
-  weight: 'mt_weight',
   glucose: 'mt_glucose',
   profile: 'mt_profile',
   hiddenRecents: 'mt_hidden_recents',
@@ -102,97 +101,10 @@ export function saveProfile(profile) {
   write(KEYS.profile, profile);
 }
 
-// Mifflin-St Jeor BMR + activity multiplier → TDEE
-export function estimateTDEE() {
-  const profile = getProfile();
-  const history = getWeightHistory(0);
-  const age = getAge();
-  if (!profile.sex || !age || !profile.heightFt || history.length === 0) return null;
-  if (isUnderage()) return null;
-
-  const weightKg = history[history.length - 1].weight * 0.453592;
-  const heightCm = (profile.heightFt * 12 + (profile.heightIn || 0)) * 2.54;
-
-  let bmr;
-  if (profile.sex === 'male') {
-    bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + 5;
-  } else {
-    bmr = 10 * weightKg + 6.25 * heightCm - 5 * age - 161;
-  }
-
-  const multipliers = {
-    sedentary: 1.2,
-    light: 1.375,
-    moderate: 1.55,
-    active: 1.725,
-    very_active: 1.9,
-  };
-
-  const tdee = Math.round(bmr * (multipliers[profile.activityLevel] || 1.2));
-  return { bmr: Math.round(bmr), tdee, activityLevel: profile.activityLevel };
-}
-
-// Suggested macros based on TDEE, adjusted for weight goal
-// Safe limits: max ~1 lb/week loss (500 cal deficit), max ~0.5 lb/week gain (250 cal surplus)
-// Never goes below BMR
-export function getSuggestedGoals() {
-  const est = estimateTDEE();
-  if (!est) return null;
-
-  const { tdee, bmr } = est;
-  const goals = getGoals();
-  const history = getWeightHistory(0);
-
-  let targetCals = tdee;
-  let description = 'maintenance';
-
-  if (goals.weightGoal && history.length > 0) {
-    const currentWeight = history[history.length - 1].weight;
-    const diff = goals.weightGoal - currentWeight;
-
-    if (Math.abs(diff) > 1) { // more than 1 lb from goal
-      if (diff < 0) {
-        // Losing weight — target 1 lb/week (500 cal/day deficit), cap at 2 lb/week (1000)
-        // Scale deficit by how much there is to lose: gentler when close
-        const lbsToLose = Math.abs(diff);
-        const weeklyRate = Math.min(lbsToLose > 20 ? 1.5 : 1, 2); // slightly more aggressive if far out
-        const deficit = Math.round(weeklyRate * 500);
-        targetCals = Math.max(tdee - deficit, bmr); // never below BMR
-        const actualRate = +((tdee - targetCals) / 500).toFixed(1);
-        description = `${deficit} cal deficit (~${actualRate} lb/wk loss)`;
-      } else {
-        // Gaining weight — target 0.5 lb/week (250 cal/day surplus)
-        const surplus = 250;
-        targetCals = tdee + surplus;
-        description = `${surplus} cal surplus (~0.5 lb/wk gain)`;
-      }
-    }
-  }
-
-  return {
-    calories: targetCals,
-    // ~30% protein, ~40% carbs, ~30% fat
-    protein: Math.round((targetCals * 0.3) / 4),
-    carbs: Math.round((targetCals * 0.4) / 4),
-    fat: Math.round((targetCals * 0.3) / 9),
-    tdee,
-    bmr,
-    targetCals,
-    description,
-  };
-}
-
 // ── Goals ──
 
 export function getGoals() {
   return read(KEYS.goals) || { ...DEFAULT_GOALS };
-}
-
-export function goalsAreDefaults() {
-  const g = read(KEYS.goals);
-  if (!g) return true;
-  return g.calories === DEFAULT_GOALS.calories && g.protein === DEFAULT_GOALS.protein
-    && g.carbs === DEFAULT_GOALS.carbs && g.fat === DEFAULT_GOALS.fat && g.addedSugars === DEFAULT_GOALS.addedSugars;
 }
 
 export function saveGoals(goals) {
@@ -329,112 +241,10 @@ export function searchMyFoods(query) {
   return getMyFoods().filter(f => f.name && f.name.toLowerCase().includes(q));
 }
 
-export function getAllWeightEntries() {
-  return read(KEYS.weight) || {};
-}
-
-// ── Weight ──
-
-function getAllWeight() {
-  return read(KEYS.weight) || {};
-}
-
-export function getWeight(dateStr) {
-  return getAllWeight()[dateStr] || null;
-}
-
-export function saveWeight(dateStr, weight) {
-  const all = getAllWeight();
-  if (weight === null || weight === undefined || weight === '') {
-    delete all[dateStr];
-  } else {
-    all[dateStr] = parseFloat(weight);
-  }
-  write(KEYS.weight, all);
-}
-
-// Replace all weight entries with cloud data (handles deletions from cloud properly)
-export function replaceWeight(entries) {
-  const normalized = {};
-  for (const [date, weight] of Object.entries(entries || {})) {
-    normalized[date] = parseFloat(weight);
-  }
-  write(KEYS.weight, normalized);
-}
-
-export function getWeightHistory(days = 30) {
-  const all = getAllWeight();
-  const entries = Object.entries(all)
-    .map(([date, weight]) => ({ date, weight }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  return days ? entries.slice(-days) : entries;
-}
-
-export function getWeightStats() {
-  const history = getWeightHistory(0); // all
-  if (history.length === 0) return null;
-  const current = history[history.length - 1].weight;
-  const weekAgo = new Date();
-  weekAgo.setDate(weekAgo.getDate() - 7);
-  const weekAgoStr = weekAgo.toISOString().split('T')[0];
-  const weekEntry = history.find(e => e.date >= weekAgoStr);
-  const first = history[0];
-  return {
-    current,
-    weekChange: weekEntry ? +(current - weekEntry.weight).toFixed(1) : null,
-    totalChange: +(current - first.weight).toFixed(1),
-    entries: history.length,
-    startDate: first.date,
-  };
-}
-
-export function getWeightProjection() {
-  const history = getWeightHistory(0);
-  const goals = getGoals();
-  if (!goals.weightGoal || history.length < 2) return null;
-
-  const target = goals.weightGoal;
-  const current = history[history.length - 1].weight;
-
-  // Already at or past goal
-  const losing = target < current;
-  if ((losing && current <= target) || (!losing && current >= target)) {
-    return { reached: true, current, target };
-  }
-
-  // Calculate average daily weight change using linear regression over all data
-  const first = history[0];
-  const last = history[history.length - 1];
-  const daysBetween = (new Date(last.date) - new Date(first.date)) / (1000 * 60 * 60 * 24);
-  if (daysBetween < 1) return null;
-
-  const dailyChange = (last.weight - first.weight) / daysBetween;
-
-  // If trend is going the wrong direction, can't project
-  if (losing && dailyChange >= 0) return { noProgress: true, current, target, dailyChange };
-  if (!losing && dailyChange <= 0) return { noProgress: true, current, target, dailyChange };
-
-  const remaining = target - current;
-  const daysToGoal = Math.ceil(Math.abs(remaining / dailyChange));
-
-  const estDate = new Date();
-  estDate.setDate(estDate.getDate() + daysToGoal);
-  const estDateStr = estDate.toISOString().split('T')[0];
-
-  return {
-    current,
-    target,
-    dailyChange: +dailyChange.toFixed(2),
-    daysToGoal,
-    estDate: estDateStr,
-    lbsPerWeek: +(dailyChange * 7).toFixed(1),
-  };
-}
-
 // ── Glucose ──
 //
-// Readings are timestamped events (multiple per day), not one-per-day like
-// weight. Stored as a flat array sorted by timestamp; `ts` (epoch ms) is the
+// Readings are timestamped events (multiple per day), not a single daily
+// value. Stored as a flat array sorted by timestamp; `ts` (epoch ms) is the
 // source of truth for both date and time, which keeps Phase 3 meal-pairing a
 // simple timestamp comparison. `type` selects which target applies:
 //   'fasting' → glucoseFasting; any post-meal type → glucosePostMeal.

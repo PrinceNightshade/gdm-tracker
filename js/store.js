@@ -8,6 +8,7 @@ const KEYS = {
   favorites: 'mt_favorites',
   myFoods: 'mt_myfoods',
   weight: 'mt_weight',
+  glucose: 'mt_glucose',
   profile: 'mt_profile',
   hiddenRecents: 'mt_hidden_recents',
 };
@@ -428,6 +429,124 @@ export function getWeightProjection() {
     estDate: estDateStr,
     lbsPerWeek: +(dailyChange * 7).toFixed(1),
   };
+}
+
+// ── Glucose ──
+//
+// Readings are timestamped events (multiple per day), not one-per-day like
+// weight. Stored as a flat array sorted by timestamp; `ts` (epoch ms) is the
+// source of truth for both date and time, which keeps Phase 3 meal-pairing a
+// simple timestamp comparison. `type` selects which target applies:
+//   'fasting' → glucoseFasting; any post-meal type → glucosePostMeal.
+export const GLUCOSE_TYPES = ['fasting', 'breakfast', 'lunch', 'dinner', 'snack'];
+
+const GLUCOSE_TYPE_LABELS = {
+  fasting: 'Fasting',
+  breakfast: 'After breakfast',
+  lunch: 'After lunch',
+  dinner: 'After dinner',
+  snack: 'After snack',
+};
+
+export function glucoseTypeLabel(type) {
+  return GLUCOSE_TYPE_LABELS[type] || type;
+}
+
+function getAllGlucose() {
+  const arr = read(KEYS.glucose);
+  return Array.isArray(arr) ? arr : [];
+}
+
+function saveAllGlucose(arr) {
+  // Keep sorted oldest→newest so date filtering and pairing are predictable.
+  arr.sort((a, b) => a.ts - b.ts);
+  write(KEYS.glucose, arr);
+}
+
+export function getGlucoseReadings() {
+  return getAllGlucose();
+}
+
+export function addGlucoseReading({ value, type, ts, note }) {
+  const arr = getAllGlucose();
+  const reading = {
+    id: crypto.randomUUID(),
+    value: Math.round(parseFloat(value)),
+    type: GLUCOSE_TYPES.includes(type) ? type : 'fasting',
+    ts: ts || Date.now(),
+    note: note || '',
+  };
+  arr.push(reading);
+  saveAllGlucose(arr);
+  return reading;
+}
+
+export function removeGlucoseReading(id) {
+  saveAllGlucose(getAllGlucose().filter(r => r.id !== id));
+}
+
+// Replace all readings with cloud data (handles deletions properly).
+export function replaceGlucoseReadings(items) {
+  const normalized = (items || [])
+    .filter(r => r && r.id && typeof r.value === 'number' && r.ts)
+    .map(r => ({ ...r, type: GLUCOSE_TYPES.includes(r.type) ? r.type : 'fasting' }));
+  saveAllGlucose(normalized);
+}
+
+// Local YYYY-MM-DD for a timestamp (matches todayStr()/saveDay() date keys).
+function dateKeyForTs(ts) {
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getGlucoseForDate(dateStr) {
+  return getAllGlucose().filter(r => dateKeyForTs(r.ts) === dateStr);
+}
+
+// A reading is "in range" if it's at or under the applicable target.
+export function isGlucoseInRange(reading) {
+  const t = getGlucoseTargets();
+  const target = reading.type === 'fasting' ? t.fasting : t.postMeal;
+  return reading.value <= target;
+}
+
+// Stats over the last N days (default 7): in-range tally + averages by class.
+export function getGlucoseStats(days = 7) {
+  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+  const recent = getAllGlucose().filter(r => r.ts >= cutoff);
+  if (recent.length === 0) return null;
+
+  const inRange = recent.filter(isGlucoseInRange).length;
+  const fasting = recent.filter(r => r.type === 'fasting');
+  const postMeal = recent.filter(r => r.type !== 'fasting');
+  const avg = list => list.length
+    ? Math.round(list.reduce((s, r) => s + r.value, 0) / list.length)
+    : null;
+
+  return {
+    count: recent.length,
+    inRange,
+    inRangePct: Math.round((inRange / recent.length) * 100),
+    avgFasting: avg(fasting),
+    avgPostMeal: avg(postMeal),
+    days,
+  };
+}
+
+// Suggest the likely reading type from the time of day, so the common case is
+// one tap. She can always override. Hours align with the app's meal times
+// (breakfast 07:00, lunch 12:30, dinner 18:30) plus a 1–2hr post-meal offset.
+export function suggestGlucoseType(ts = Date.now()) {
+  const h = new Date(ts).getHours();
+  if (h < 9) return 'fasting';        // first reading of the day
+  if (h < 11) return 'breakfast';     // ~1–2hr after breakfast
+  if (h < 15) return 'lunch';         // ~1–2hr after lunch
+  if (h < 18) return 'snack';         // afternoon snack window
+  if (h < 22) return 'dinner';        // ~1–2hr after dinner
+  return 'snack';                     // late evening
 }
 
 // ── History Search ──

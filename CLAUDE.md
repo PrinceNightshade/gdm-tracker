@@ -56,8 +56,18 @@ repo for rationale.
       weight-goal machinery from Goals. New store helpers: `getMealCarbTarget`,
       `getGlucoseTargets`, `getMealCarbs`. (Weight tab still present — replaced in
       Phase 2.)
-- [ ] **Phase 2 — Glucose tab.** Replaces Weight. Fast entry, reading types,
-      color-coded vs targets, day-grouped history with in-range count.
+- [x] **Phase 2 — Glucose tab.** Replaced the Weight tab. Timestamped readings
+      (flat `mt_glucose` array; `ts` epoch is source of truth for date+time so
+      Phase 3 pairing is a timestamp compare). Quick-entry card: big number +
+      reading-type chips (smart default by time of day via `suggestGlucoseType`)
+      + "Add reading". Readings color-coded vs the applicable target (fasting →
+      `glucoseFasting`, post-meal → `glucosePostMeal`): green in-range, red over.
+      Selected-day log follows the date navigator; 7-day stats strip (in-range %,
+      avg fasting, avg post-meal). Firestore sync at `data/glucose`. Nav guarded
+      against legacy `'weight'` view. Store: `addGlucoseReading`,
+      `removeGlucoseReading`, `getGlucoseForDate`, `getGlucoseStats`,
+      `isGlucoseInRange`. NOTE: `getWeight*` store fns are now dead (no UI caller)
+      — safe to prune in a later cleanup.
 - [ ] **Phase 3 — Meal ↔ glucose insights.** Auto-pair readings to meals; spike
       correlation; in-range rate over time. Reuses the insight carousel.
 - [ ] **Phase 4 — Calendar handoff.** "Remind me to test in 1hr" → .ics with alarm.

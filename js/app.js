@@ -191,12 +191,16 @@ function bindNav() {
   });
   ui.$('#nav-daily').addEventListener('click', () => switchView('daily'));
   ui.$('#nav-goals').addEventListener('click', () => switchView('goals'));
-  ui.$('#nav-weight').addEventListener('click', () => switchView('weight'));
+  ui.$('#nav-glucose').addEventListener('click', () => switchView('glucose'));
 }
 
+const KNOWN_VIEWS = ['daily', 'glucose', 'goals'];
+
 function switchView(view) {
-  currentView = view;
-  ui.$$('.nav-btn').forEach(b => b.classList.toggle('active', b.id === `nav-${view}`));
+  // Guard against stale/unknown view names (e.g. legacy 'weight') so the app
+  // never renders a blank screen.
+  currentView = KNOWN_VIEWS.includes(view) ? view : 'daily';
+  ui.$$('.nav-btn').forEach(b => b.classList.toggle('active', b.id === `nav-${currentView}`));
   render();
 }
 
@@ -257,7 +261,7 @@ function render() {
 
   if (currentView === 'daily') renderDaily();
   else if (currentView === 'goals') renderGoals();
-  else if (currentView === 'weight') renderWeight();
+  else if (currentView === 'glucose') renderGlucose();
 
   // Update prev/next disable state after renderDaily() creates the buttons
   const nextBtn = ui.$('#btn-next');
@@ -595,117 +599,151 @@ function selectToggle(btn) {
   btn.classList.add('active');
 }
 
-// ── Weight View ──
+// ── Glucose View ──
 
-function renderWeight() {
+function renderGlucose() {
   const container = ui.$('#view-content');
   container.innerHTML = '';
 
-  const stats = store.getWeightStats();
-  const history = store.getWeightHistory(30);
+  const targets = store.getGlucoseTargets();
+  const dayReadings = store.getGlucoseForDate(currentDate).slice().reverse(); // newest first
+  const stats = store.getGlucoseStats(7);
 
-  const section = ui.el('div', { className: 'weight-view' });
+  const section = ui.el('div', { className: 'glucose-view' });
 
-  section.appendChild(ui.el('h2', { textContent: 'Weight' }));
+  // ── Quick entry card ──
+  const defaultType = store.suggestGlucoseType();
 
-  // Weight entry for today
-  const todayWeight = store.getWeight(ui.todayStr());
-  const weightInput = ui.el('div', { className: 'weight-today-entry' }, [
-    ui.el('label', { textContent: "Today's weight" }),
-    ui.el('div', { className: 'weight-today-row' }, [
-      ui.el('input', {
-        type: 'number',
-        className: 'input-weight',
-        placeholder: '—',
-        value: todayWeight || '',
-        step: '0.1',
-        onChange: (e) => {
-          store.saveWeight(ui.todayStr(), e.target.value);
-          fb.pushWeight(store.getAllWeightEntries());
-          renderWeight();
+  const valueInput = ui.el('input', {
+    type: 'number',
+    inputmode: 'numeric',
+    className: 'glucose-input',
+    placeholder: '—',
+    min: '20',
+    max: '600',
+  });
+
+  const typeToggle = ui.el('div', { className: 'glucose-type-group' },
+    store.GLUCOSE_TYPES.map(t =>
+      ui.el('button', {
+        className: `chip glucose-type ${t === defaultType ? 'active' : ''}`,
+        type: 'button',
+        textContent: t === 'fasting' ? 'Fasting' : ui.capitalize(t),
+        dataset: { gtype: t },
+        onClick: (e) => {
+          ui.$$('.glucose-type', section).forEach(b => b.classList.remove('active'));
+          e.currentTarget.classList.add('active');
         },
-      }),
-      ui.el('span', { textContent: 'lbs' }),
+      })
+    )
+  );
+
+  const addBtn = ui.el('button', {
+    className: 'btn-primary glucose-add-btn',
+    type: 'button',
+    textContent: 'Add reading',
+    onClick: () => {
+      const raw = valueInput.value.trim();
+      const value = parseFloat(raw);
+      if (!raw || isNaN(value) || value < 20 || value > 600) {
+        showToast('Enter a glucose value (20–600)');
+        valueInput.focus();
+        return;
+      }
+      const activeType = ui.$('.glucose-type.active', section);
+      const type = activeType ? activeType.dataset.gtype : 'fasting';
+      // Timestamp: keep the time-of-day "now" but pin to the date being viewed,
+      // so logging a reading while reviewing a past day records it on that day.
+      let ts = Date.now();
+      if (currentDate !== ui.todayStr()) {
+        const now = new Date();
+        const d = new Date(currentDate + 'T12:00:00');
+        d.setHours(now.getHours(), now.getMinutes(), 0, 0);
+        ts = d.getTime();
+      }
+      store.addGlucoseReading({ value, type, ts });
+      fb.pushGlucose(store.getGlucoseReadings());
+      showToast('Reading added');
+      renderGlucose();
+    },
+  });
+
+  const entryCard = ui.el('div', { className: 'glucose-entry-card' }, [
+    ui.el('div', { className: 'glucose-entry-row' }, [
+      valueInput,
+      ui.el('span', { className: 'glucose-unit', textContent: 'mg/dL' }),
     ]),
+    typeToggle,
+    addBtn,
   ]);
-  section.appendChild(weightInput);
+  section.appendChild(entryCard);
 
-  // Projection
-  const projection = store.getWeightProjection();
-  if (projection) {
-    let projMsg;
-    if (projection.reached) {
-      projMsg = `You've reached your goal of ${projection.target} lbs!`;
-    } else if (projection.noProgress) {
-      const dir = projection.target < projection.current ? 'losing' : 'gaining';
-      projMsg = `Your trend isn't currently headed toward ${projection.target} lbs. Keep ${dir === 'losing' ? 'at a deficit' : 'at a surplus'} to start making progress.`;
-    } else {
-      projMsg = `At ${Math.abs(projection.lbsPerWeek)} lbs/week, you'll reach ${projection.target} lbs around ${ui.formatDate(projection.estDate)} (~${projection.daysToGoal} days).`;
-    }
-    section.appendChild(ui.el('div', { className: 'weight-projection' }, [
-      ui.el('span', { className: 'projection-label', textContent: 'Projection' }),
-      ui.el('span', { className: 'projection-msg', textContent: projMsg }),
-    ]));
-  } else {
-    const goals = store.getGoals();
-    if (goals.weightGoal) {
-      section.appendChild(ui.el('div', { className: 'weight-projection muted' }, [
-        ui.el('span', { textContent: 'Log at least 2 days of weight to see a projection.' }),
-      ]));
-    } else {
-      section.appendChild(ui.el('div', { className: 'weight-projection muted' }, [
-        ui.el('span', { textContent: 'Set a weight goal in Goals to see a projection.' }),
-      ]));
-    }
-  }
-
+  // ── 7-day stats strip ──
   if (stats) {
-    const statsEl = ui.el('div', { className: 'weight-stats' }, [
+    const statsEl = ui.el('div', { className: 'glucose-stats' }, [
       ui.el('div', { className: 'stat' }, [
-        ui.el('span', { className: 'stat-value', textContent: `${stats.current} lbs` }),
-        ui.el('span', { className: 'stat-label', textContent: 'Current' }),
+        ui.el('span', { className: 'stat-value', textContent: `${stats.inRangePct}%` }),
+        ui.el('span', { className: 'stat-label', textContent: `In range (7d)` }),
       ]),
-      stats.weekChange !== null
+      stats.avgFasting !== null
         ? ui.el('div', { className: 'stat' }, [
-            ui.el('span', {
-              className: `stat-value ${stats.weekChange > 0 ? 'up' : stats.weekChange < 0 ? 'down' : ''}`,
-              textContent: `${stats.weekChange > 0 ? '+' : ''}${stats.weekChange} lbs`,
-            }),
-            ui.el('span', { className: 'stat-label', textContent: '7-day change' }),
+            ui.el('span', { className: 'stat-value', textContent: `${stats.avgFasting}` }),
+            ui.el('span', { className: 'stat-label', textContent: 'Avg fasting' }),
           ])
         : null,
-      ui.el('div', { className: 'stat' }, [
-        ui.el('span', {
-          className: `stat-value ${stats.totalChange > 0 ? 'up' : stats.totalChange < 0 ? 'down' : ''}`,
-          textContent: `${stats.totalChange > 0 ? '+' : ''}${stats.totalChange} lbs`,
-        }),
-        ui.el('span', { className: 'stat-label', textContent: `Since ${stats.startDate}` }),
-      ]),
+      stats.avgPostMeal !== null
+        ? ui.el('div', { className: 'stat' }, [
+            ui.el('span', { className: 'stat-value', textContent: `${stats.avgPostMeal}` }),
+            ui.el('span', { className: 'stat-label', textContent: 'Avg post-meal' }),
+          ])
+        : null,
     ]);
     section.appendChild(statsEl);
   }
 
-  // Chart
-  section.appendChild(ui.el('h3', { textContent: 'Last 30 Days' }));
-  section.appendChild(ui.renderWeightChart(history));
+  // ── Selected-day readings log ──
+  const isToday = currentDate === ui.todayStr();
+  const heading = isToday ? "Today's readings" : `Readings · ${ui.formatDate(currentDate)}`;
+  section.appendChild(ui.el('h3', { className: 'glucose-log-title', textContent: heading }));
 
-  // Weight log table
-  if (history.length > 0) {
-    const table = ui.el('div', { className: 'weight-log' }, [
-      ...history.slice().reverse().map((entry, i, arr) => {
-        const prev = arr[i + 1];
-        const diff = prev ? +(entry.weight - prev.weight).toFixed(1) : null;
-        return ui.el('div', { className: 'weight-log-row' }, [
-          ui.el('span', { textContent: ui.formatDate(entry.date) }),
-          ui.el('span', { textContent: `${entry.weight} lbs` }),
-          ui.el('span', {
-            className: diff > 0 ? 'up' : diff < 0 ? 'down' : '',
-            textContent: diff !== null ? `${diff > 0 ? '+' : ''}${diff}` : '—',
-          }),
+  if (dayReadings.length === 0) {
+    section.appendChild(ui.el('div', { className: 'glucose-empty', textContent: 'No readings logged for this day.' }));
+  } else {
+    const inRangeToday = dayReadings.filter(store.isGlucoseInRange).length;
+    section.appendChild(ui.el('div', {
+      className: 'glucose-day-summary',
+      textContent: `${inRangeToday} of ${dayReadings.length} in range`,
+    }));
+
+    const log = ui.el('div', { className: 'glucose-log' },
+      dayReadings.map(r => {
+        const inRange = store.isGlucoseInRange(r);
+        const time = new Date(r.ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+        const target = r.type === 'fasting' ? targets.fasting : targets.postMeal;
+
+        const removeBtn = ui.el('button', {
+          className: 'glucose-row__x',
+          type: 'button',
+          'aria-label': 'Delete reading',
+          textContent: '×',
+          onClick: () => {
+            store.removeGlucoseReading(r.id);
+            fb.pushGlucose(store.getGlucoseReadings());
+            renderGlucose();
+          },
+        });
+
+        return ui.el('div', { className: `glucose-row ${inRange ? 'in-range' : 'over'}` }, [
+          ui.el('span', { className: 'glucose-row__value', textContent: String(r.value) }),
+          ui.el('div', { className: 'glucose-row__meta' }, [
+            ui.el('span', { className: 'glucose-row__type', textContent: store.glucoseTypeLabel(r.type) }),
+            ui.el('span', { className: 'glucose-row__sub', textContent: `${time} · target <${target}` }),
+          ]),
+          removeBtn,
         ]);
-      }),
-    ]);
-    section.appendChild(table);
+      })
+    );
+    section.appendChild(log);
   }
 
   container.appendChild(section);

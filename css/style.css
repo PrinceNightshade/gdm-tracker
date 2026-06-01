@@ -1622,3 +1622,31 @@ body { font-size: var(--t-body); line-height: 1.5; min-height: 100dvh; }
   min-height: 32px;
 }
 .meal-glucose__remind:active { opacity: 0.85; }
+
+/* Retroactive entry: editable date+time on the glucose entry card */
+.glucose-datetime-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px 0 14px;
+}
+.glucose-datetime-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.glucose-datetime {
+  appearance: none;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-size: 14px;
+  font-family: var(--font);
+  min-height: 40px;
+}
+.glucose-datetime:focus { outline: none; border-color: var(--accent); }

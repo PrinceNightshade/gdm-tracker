@@ -68,6 +68,12 @@ repo for rationale.
       `removeGlucoseReading`, `getGlucoseForDate`, `getGlucoseStats`,
       `isGlucoseInRange`. NOTE: `getWeight*` store fns are now dead (no UI caller)
       — safe to prune in a later cleanup.
+- [x] **Retroactive entry.** The glucose entry card has an editable date+time
+      (`<input type="datetime-local">`, defaults to now on the viewed day, `max`
+      = now). Adding a reading uses that timestamp, clamps a future time back to
+      now, and re-navigates to the day the reading landed on so she sees it
+      appear. Lets her backfill missed readings with accurate times — also a
+      prerequisite for the Phase 5 time-of-day logbook grid.
 - [x] **Phase 3 — Meal ↔ glucose insights (scope A+B).** The payoff loop.
       (A) Daily view: each meal card shows its paired post-meal reading — green
       "In range" / amber "Above target" vs the post-meal target — or, if carbs

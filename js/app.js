@@ -642,6 +642,21 @@ function selectToggle(btn) {
 
 // ── Glucose View ──
 
+// Format a Date as the local value a <input type="datetime-local"> expects:
+// "YYYY-MM-DDTHH:MM" in local time (no zone suffix).
+function localDateTimeValue(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` +
+         `T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// Local YYYY-MM-DD for a timestamp (matches store's date keys / todayStr()).
+function dateKeyForTs(ts) {
+  const d = new Date(ts);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 function renderGlucose() {
   const container = ui.$('#view-content');
   container.innerHTML = '';
@@ -679,6 +694,23 @@ function renderGlucose() {
     )
   );
 
+  // Editable date + time so readings can be logged retroactively with an
+  // accurate moment (meters batch; she may log this evening's lunch reading,
+  // or backfill yesterday). Defaults to the current clock time on the date
+  // being viewed. <input type="datetime-local"> = native, offline, no deps.
+  const dtDefault = new Date();
+  if (currentDate !== ui.todayStr()) {
+    const d = new Date(currentDate + 'T12:00:00');
+    d.setHours(dtDefault.getHours(), dtDefault.getMinutes(), 0, 0);
+    dtDefault.setTime(d.getTime());
+  }
+  const dtInput = ui.el('input', {
+    type: 'datetime-local',
+    className: 'glucose-datetime',
+    value: localDateTimeValue(dtDefault),
+    max: localDateTimeValue(new Date()), // can't log a reading in the future
+  });
+
   const addBtn = ui.el('button', {
     className: 'btn-primary glucose-add-btn',
     type: 'button',
@@ -693,19 +725,17 @@ function renderGlucose() {
       }
       const activeType = ui.$('.glucose-type.active', section);
       const type = activeType ? activeType.dataset.gtype : 'fasting';
-      // Timestamp: keep the time-of-day "now" but pin to the date being viewed,
-      // so logging a reading while reviewing a past day records it on that day.
-      let ts = Date.now();
-      if (currentDate !== ui.todayStr()) {
-        const now = new Date();
-        const d = new Date(currentDate + 'T12:00:00');
-        d.setHours(now.getHours(), now.getMinutes(), 0, 0);
-        ts = d.getTime();
-      }
+      // Timestamp comes from the datetime field. datetime-local has no zone, so
+      // `new Date(value)` parses as local time — exactly what we want.
+      let ts = dtInput.value ? new Date(dtInput.value).getTime() : Date.now();
+      if (isNaN(ts)) ts = Date.now();
+      if (ts > Date.now()) ts = Date.now(); // guard against a future time
       store.addGlucoseReading({ value, type, ts });
       fb.pushGlucose(store.getGlucoseReadings());
       showToast('Reading added');
-      renderGlucose();
+      // Re-render on the day the reading actually landed, so she sees it appear.
+      currentDate = dateKeyForTs(ts);
+      render();
     },
   });
 
@@ -715,6 +745,10 @@ function renderGlucose() {
       ui.el('span', { className: 'glucose-unit', textContent: 'mg/dL' }),
     ]),
     typeToggle,
+    ui.el('label', { className: 'glucose-datetime-row' }, [
+      ui.el('span', { className: 'glucose-datetime-label', textContent: 'When' }),
+      dtInput,
+    ]),
     addBtn,
   ]);
   section.appendChild(entryCard);

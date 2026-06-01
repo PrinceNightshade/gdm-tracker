@@ -5,6 +5,7 @@ import * as ui from './ui.js';
 import * as fb from './firebase.js';
 import * as analytics from './analytics.js';
 import { initSW } from './sw-manager.js';
+import { buildTestReminderICS, downloadICS } from './calendar.js';
 
 let currentDate = ui.todayStr();
 let currentView = 'daily'; // daily | glucose | goals
@@ -383,7 +384,26 @@ function renderDaily() {
         target: glucoseTargets.postMeal,
       };
     } else if (carbs > 0 && isToday) {
-      pairing = { hint: `Test ~${glucoseTargets.window}hr after eating`, target: glucoseTargets.postMeal };
+      // Phase 4: offer a one-tap calendar handoff. iOS PWAs can't fire reliable
+      // background notifications, so instead of an in-app timer we generate an
+      // .ics with a native alarm at test time (now + her post-meal window). The
+      // OS fires the reminder even with the app closed.
+      pairing = {
+        hint: `Test ~${glucoseTargets.window}hr after eating`,
+        target: glucoseTargets.postMeal,
+        onRemind: () => {
+          const testTime = new Date(Date.now() + glucoseTargets.window * 60 * 60 * 1000);
+          const ics = buildTestReminderICS({
+            mealType,
+            testTime,
+            target: glucoseTargets.postMeal,
+            window: glucoseTargets.window,
+          });
+          downloadICS(ics, `glucose-test-${mealType}.ics`);
+          const at = testTime.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+          showToast(`Reminder set for ${at}`);
+        },
+      };
     }
 
     container.appendChild(ui.renderMealSection(mealType, enrichedFoods, mealCallbacks, favorites, pairing));

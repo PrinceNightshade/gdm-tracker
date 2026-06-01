@@ -8,6 +8,7 @@ const ASSETS = [
   '/gdm-tracker/js/store.js',
   '/gdm-tracker/js/api.js',
   '/gdm-tracker/js/ui.js',
+  '/gdm-tracker/js/calendar.js',
   '/gdm-tracker/js/analytics.js',
   '/gdm-tracker/js/ui-analytics.js',
   '/gdm-tracker/manifest.json',

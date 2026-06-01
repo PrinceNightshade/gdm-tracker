@@ -80,7 +80,18 @@ repo for rationale.
       `getGlucoseByMealType`, `mealTypeToGlucoseType`. ui.js stays store-free —
       app.js builds a plain `pairing` descriptor passed to `renderMealSection`.
       Scope C (repurpose carousel insight slide) deferred.
-- [ ] **Phase 4 — Calendar handoff.** "Remind me to test in 1hr" → .ics with alarm.
+- [x] **Phase 4 — Calendar handoff.** The "Test ~Nhr after eating" hint badge
+      (shown when carbs are logged but no reading yet, today only) now carries a
+      "Remind me" button. Tapping it builds an `.ics` (`js/calendar.js`,
+      `buildTestReminderICS` + `downloadICS`) with a `VALARM` (`ACTION:DISPLAY`,
+      `TRIGGER:PT0S`) at now + her post-meal window, and the OS fires a native
+      Calendar alarm even with the PWA closed. Pure string-gen → offline, no
+      backend — the deliberate alternative to in-app timers (iOS PWAs can't fire
+      reliable background notifications). `calendar.js` added to the SW precache.
+      VERIFY ON DEVICE: confirmed in-browser that the .ics is valid and DTSTART =
+      now+1hr; the "iOS opens Calendar + alarm actually fires" step can only be
+      confirmed on her iPhone. If the blob download doesn't surface the Calendar
+      import sheet on iOS, swap `downloadICS` for a `data:text/calendar` nav.
 - [ ] **Phase 5 — Doctor export.** Clean readings + meals log (CSV / printable) for OB.
 
 ## Security

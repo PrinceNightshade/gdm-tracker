@@ -338,12 +338,12 @@ export function renderDailySummaryCarousel(totals, goals, insights = [], current
 
 // ── Meal Section ──
 
-// Glucose pairing badge shown at the foot of a meal card (Phase 3). `pairing`
+// Glucose pairing badge shown at the foot of a meal card (Phase 3/4). `pairing`
 // is a plain descriptor built in app.js so ui.js stays free of store imports:
-//   { reading: { value, status: 'in'|'above' } | null, target, hint }
+//   { reading: { value, status: 'in'|'above' } | null, target, hint, onRemind? }
 function renderMealGlucoseBadge(pairing) {
   if (!pairing) return null;
-  const { reading, hint, target } = pairing;
+  const { reading, hint, target, onRemind } = pairing;
   if (reading) {
     const above = reading.status === 'above';
     const badge = el('div', { className: `meal-glucose ${above ? 'meal-glucose--above' : 'meal-glucose--in'}` });
@@ -356,7 +356,18 @@ function renderMealGlucoseBadge(pairing) {
   if (hint) {
     const h = el('div', { className: 'meal-glucose meal-glucose--hint' });
     h.appendChild(svgIcon('i-glucose', 14));
-    h.appendChild(el('span', { textContent: hint }));
+    h.appendChild(el('span', { className: 'meal-glucose__hint-text', textContent: hint }));
+    // Phase 4: one-tap calendar reminder. Button stops propagation so it doesn't
+    // bubble to the meal card's tap-to-compose handler.
+    if (onRemind) {
+      const remindBtn = el('button', {
+        className: 'meal-glucose__remind',
+        type: 'button',
+        textContent: 'Remind me',
+        onClick: (e) => { e.stopPropagation(); onRemind(); },
+      });
+      h.appendChild(remindBtn);
+    }
     return h;
   }
   return null;

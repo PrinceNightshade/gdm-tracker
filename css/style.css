@@ -1603,3 +1603,22 @@ body { font-size: var(--t-body); line-height: 1.5; min-height: 100dvh; }
 .glucose-bd-row.in .glucose-bd-row__avg    { color: var(--good); }
 .glucose-bd-row.above .glucose-bd-row__avg { color: var(--warn); }
 .glucose-bd-row__rate { color: var(--ink-3); font-size: 12px; min-width: 96px; text-align: right; }
+
+/* Phase 4: actionable "Test after eating" hint with a Remind-me button */
+.meal-glucose--hint { gap: 8px; }
+.meal-glucose__hint-text { flex: 1; }
+.meal-glucose__remind {
+  appearance: none;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: none;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  font-style: normal;
+  cursor: pointer;
+  white-space: nowrap;
+  min-height: 32px;
+}
+.meal-glucose__remind:active { opacity: 0.85; }

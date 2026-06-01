@@ -119,6 +119,28 @@ where `request.auth.uid == userId`; unauthenticated requests denied. Project
 `js/firebase.js` and the authorized domains.
 
 ## Deploy
-Local scaffold only so far — **no remote repo / GitHub Pages set up yet.** When ready:
-create `PrinceNightshade/gdm-tracker`, enable Pages, confirm the CI deploy step in
-`.github/workflows/test.yml` (it auto-versions the SW cache to `gdm-tracker-<sha>`).
+**LIVE: https://princenightshade.github.io/gdm-tracker/** (public repo
+`PrinceNightshade/gdm-tracker`, GitHub Pages via Actions). Push to `main` →
+`.github/workflows/test.yml` ("Validate and Deploy") runs the `validate` job
+(JS syntax + SW structure) then `deploy` (SHA-stamps the SW cache to
+`gdm-tracker-<sha>` and publishes `js/ css/ icons/ index.html manifest.json
+sw.js`). The fork has no `tests/`, so the old test job was removed.
+
+**Verified on first deploy:** SW path `/gdm-tracker/sw.js` serves 200 as
+application/javascript (registers cleanly — the local 404s were only a
+path mismatch); manifest scope/start_url = `/gdm-tracker/`; SW cache SHA
+matches HEAD.
+
+**Still to confirm in prod (on her iPhone):** PWA add-to-home-screen +
+offline; Google sign-in popup (iOS standalone); Phase 4 .ics → Calendar
+alarm actually fires; Phase 5 Print/Save-PDF on iOS Safari.
+
+**Firebase: shared `meal-tracker-f3bea` project (intentional).** Data is
+isolated per Google account (`users/{uid}`), so her account's data never
+touches the meal-tracker data. Same origin (`princenightshade.github.io`) is
+already an authorized auth domain, so sign-in worked with zero Firebase
+changes. ONE caveat: don't sign the *same* Google account into both apps —
+they'd share `data/goals` (different shapes) and `days/{date}` and clobber
+each other. She uses her own account on gdm-tracker; that's the whole
+mitigation. Split to a dedicated project later if desired (swap
+`js/firebase.js` config only).

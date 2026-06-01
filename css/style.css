@@ -1628,3 +1628,22 @@ body.report-open { overflow: hidden; }
   /* avoid breaking a table row across pages */
   .report-grid tr { page-break-inside: avoid; }
 }
+
+/* Carb-first meal readout (carbs primary, kcal secondary) */
+.meal-readout { text-align: right; line-height: 1; }
+.meal-carbs {
+  font-family: var(--font);
+  font-weight: 700; font-size: 19px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.5px;
+}
+.meal-carbs b { font-weight: 700; }
+.meal-carbs__target { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.meal-carbs--ok   { color: var(--good); }
+.meal-carbs--ok   .meal-carbs__target { color: var(--good); opacity: 0.7; }
+.meal-carbs--near { color: var(--warn); }
+.meal-carbs--near .meal-carbs__target { color: var(--warn); opacity: 0.7; }
+.meal-carbs--over { color: var(--over); }
+.meal-carbs--over .meal-carbs__target { color: var(--over); opacity: 0.7; }
+/* .meal-cals__unit (now "N kcal") keeps its small muted styling from above */

@@ -407,6 +407,13 @@ function renderDaily() {
       };
     }
 
+    // Always pass the per-meal carb budget so the card can color carbs vs target,
+    // independent of whether there's a glucose reading/hint to show.
+    const carbTarget = store.getMealCarbTarget(mealType);
+    if (carbTarget != null) {
+      pairing = { ...(pairing || {}), carbTarget };
+    }
+
     container.appendChild(ui.renderMealSection(mealType, enrichedFoods, mealCallbacks, favorites, pairing));
   }
 }

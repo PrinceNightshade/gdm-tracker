@@ -111,6 +111,17 @@ repo for rationale.
       `downloadICS` blob helper). CSV keeps every reading even when the grid
       collapses a slot to its latest. Note: checkbox state is set via the
       `.checked` PROPERTY, not `setAttribute` (attribute presence ignores value).
+- [x] **Per-meal carb readout (post-launch).** Her OB prescribed 30 g carbs per
+      main meal, 15 g snacks. `DEFAULT_GOALS` updated to match
+      (carbsBreakfast/Lunch/Dinner = 30, carbsSnack = 15). Each Daily meal card
+      now leads with **carbs vs that meal's budget** as the primary number,
+      color-coded green (≤80%) / amber (≥80%) / red (over) — a budget is a
+      ceiling, so over = concern — with calories demoted to small "N kcal" text.
+      The per-meal target rides the `pairing` descriptor into `renderMealSection`
+      so ui.js stays store-free; `getMealCarbTarget` supplies it. NOTE on
+      defaults: changing `DEFAULT_GOALS` only affects accounts with no saved
+      goals yet. If she already saved goals on her phone before this deploy, set
+      breakfast/lunch/dinner = 30 and snacks = 15 on her Goals page.
 
 ## Security
 Firestore rules unchanged from parent: all reads/writes scoped to `users/{userId}`

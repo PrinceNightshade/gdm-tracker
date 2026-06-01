@@ -17,12 +17,14 @@ const KEYS = {
 // common GDM guidance (lower breakfast due to morning insulin resistance).
 // Glucose targets are doctor-set — these are common defaults, overridable on Goals.
 export const DEFAULT_GOALS = {
-  // Carbs (g) — the hero metric
+  // Carbs (g) — the hero metric. Per her OB: 30 g per main meal, 15 g snacks.
+  // (Textbook GDM often runs breakfast lower for AM insulin resistance, but the
+  // doctor's prescription wins — these are her numbers.) All overridable on Goals.
   carbs: 175,             // daily total (GDM floor is ~175 g/day)
-  carbsBreakfast: 30,     // breakfasts run lower (AM insulin resistance)
-  carbsLunch: 45,
-  carbsDinner: 45,
-  carbsSnack: 30,         // the "snacks" bucket aggregates all snacks
+  carbsBreakfast: 30,
+  carbsLunch: 30,
+  carbsDinner: 30,
+  carbsSnack: 15,         // the "snacks" bucket aggregates all snacks
   // Secondary macros (g)
   protein: 90,
   fat: 70,

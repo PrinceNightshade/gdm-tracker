@@ -388,6 +388,10 @@ export function renderMealSection(mealType, foods, { onAdd, onRemove, onToggleFa
   };
 
   const mealCals = foods.reduce((sum, f) => sum + (f.calories || 0) * (f.servings || 1), 0);
+  const mealCarbs = Math.round(foods.reduce((sum, f) => sum + (f.carbs || 0) * (f.servings || 1), 0));
+  // Per-meal carb budget (g) for this meal type, passed in via the pairing
+  // descriptor so ui.js stays store-free. May be null if unset.
+  const carbTarget = pairing && pairing.carbTarget != null ? pairing.carbTarget : null;
 
   const foodItems = foods.map(food => {
     const cals = Math.round((food.calories || 0) * (food.servings || 1));
@@ -454,12 +458,23 @@ export function renderMealSection(mealType, foods, { onAdd, onRemove, onToggleFa
   });
   addBtn.appendChild(svgIcon('i-plus', 14));
 
-  // Calorie display
-  const calsEl = el('div', { className: 'meal-cals' }, [
-    document.createTextNode(String(Math.round(mealCals))),
+  // Carb-first meal readout: carbs is the primary number, color-coded against
+  // her per-meal budget; calories demoted to small secondary text. Thresholds
+  // mirror the rings — green at/under, amber nearing, red over (a carb budget
+  // is a ceiling, so over = the concern). No target set → plain, no color.
+  let carbStatus = '';
+  if (carbTarget) {
+    if (mealCarbs > carbTarget) carbStatus = 'meal-carbs--over';
+    else if (mealCarbs >= carbTarget * 0.8) carbStatus = 'meal-carbs--near';
+    else carbStatus = 'meal-carbs--ok';
+  }
+  const calsEl = el('div', { className: 'meal-readout' }, [
+    el('div', { className: `meal-carbs ${carbStatus}` }, [
+      el('b', { textContent: String(mealCarbs) }),
+      el('span', { className: 'meal-carbs__target', textContent: carbTarget ? `/${carbTarget}g` : 'g' }),
+    ]),
+    el('div', { className: 'meal-cals__unit', textContent: `${Math.round(mealCals)} kcal` }),
   ]);
-  const calsUnit = el('span', { className: 'meal-cals__unit', textContent: 'kcal' });
-  calsEl.appendChild(calsUnit);
 
   const section = el('div', {
     className: `meal-section meal-section--${mealType}${isEmpty ? ' is-empty meal-section--empty' : ''}`,

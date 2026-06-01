@@ -7,7 +7,8 @@ import * as analytics from './analytics.js';
 import { initSW } from './sw-manager.js';
 
 let currentDate = ui.todayStr();
-let currentView = 'daily'; // daily | goals | weight
+let currentView = 'daily'; // daily | glucose | goals
+let glucoseBreakdownDays = 14; // window for the Glucose-tab by-meal breakdown (7/14/30)
 let currentInsightIndex = 0; // for cycling through analytics insights
 let activeCameraStream = null; // track live camera so closeModal can stop it
 let currentUser = null; // tracked separately from button rendering
@@ -360,12 +361,32 @@ function renderDaily() {
     onFoodClick:  (mealType, food) => openFoodDetailsModal(mealType, food),
   };
 
+  const glucoseTargets = store.getGlucoseTargets();
+  const isToday = currentDate === ui.todayStr();
+
   for (const mealType of ['breakfast', 'lunch', 'dinner', 'snacks']) {
     const enrichedFoods = day.meals[mealType].map(food => {
       const commonFood = getCommonFood(food.name);
       return commonFood ? { ...commonFood, ...food } : food;
     });
-    container.appendChild(ui.renderMealSection(mealType, enrichedFoods, mealCallbacks, favorites));
+
+    // Phase 3: pair this meal with its post-meal glucose reading (the payoff:
+    // what I ate then what it did). If carbs are logged but no reading yet,
+    // and we are on today, show a gentle nudge to test (no notifications --
+    // iOS PWA cannot fire those reliably; the calendar handoff is Phase 4).
+    const reading = store.getReadingForMeal(currentDate, mealType);
+    const carbs = store.getMealCarbs(currentDate, mealType);
+    let pairing = null;
+    if (reading) {
+      pairing = {
+        reading: { value: reading.value, status: store.isGlucoseInRange(reading) ? 'in' : 'above' },
+        target: glucoseTargets.postMeal,
+      };
+    } else if (carbs > 0 && isToday) {
+      pairing = { hint: `Test ~${glucoseTargets.window}hr after eating`, target: glucoseTargets.postMeal };
+    }
+
+    container.appendChild(ui.renderMealSection(mealType, enrichedFoods, mealCallbacks, favorites, pairing));
   }
 }
 
@@ -700,6 +721,38 @@ function renderGlucose() {
     ]);
     section.appendChild(statsEl);
   }
+
+  // ── By-meal breakdown (Phase 3): which meals tend to spike ──
+  const breakdown = store.getGlucoseByMealType(glucoseBreakdownDays);
+  const bdCard = ui.el('div', { className: 'glucose-breakdown' });
+  const winBtns = ui.el('div', { className: 'glucose-window-toggle' },
+    [7, 14, 30].map(d => ui.el('button', {
+      className: `chip-sm ${glucoseBreakdownDays === d ? 'active' : ''}`,
+      type: 'button',
+      textContent: `${d}d`,
+      onClick: () => { glucoseBreakdownDays = d; renderGlucose(); },
+    }))
+  );
+  bdCard.appendChild(ui.el('div', { className: 'glucose-breakdown__head' }, [
+    ui.el('span', { className: 'glucose-breakdown__title', textContent: 'By meal' }),
+    winBtns,
+  ]));
+  if (breakdown.length === 0) {
+    bdCard.appendChild(ui.el('div', {
+      className: 'glucose-empty',
+      textContent: `No post-meal readings in the last ${glucoseBreakdownDays} days.`,
+    }));
+  } else {
+    breakdown.forEach(b => {
+      const above = b.avg > targets.postMeal;
+      bdCard.appendChild(ui.el('div', { className: `glucose-bd-row ${above ? 'above' : 'in'}` }, [
+        ui.el('span', { className: 'glucose-bd-row__meal', textContent: ui.capitalize(store.glucoseTypeLabel(b.type).replace('After ', '')) }),
+        ui.el('span', { className: 'glucose-bd-row__avg', textContent: String(b.avg) }),
+        ui.el('span', { className: 'glucose-bd-row__rate', textContent: `${b.inRange}/${b.count} in range` }),
+      ]));
+    });
+  }
+  section.appendChild(bdCard);
 
   // ── Selected-day readings log ──
   const isToday = currentDate === ui.todayStr();

@@ -1528,3 +1528,78 @@ body { font-size: var(--t-body); line-height: 1.5; min-height: 100dvh; }
   cursor: pointer;
 }
 .glucose-row__x:active { color: var(--over); }
+
+/* Phase 3: meal-glucose pairing + softer above-target tone */
+
+.glucose-row.over { border-left-color: var(--warn); }
+.glucose-row.over .glucose-row__value { color: var(--warn); }
+
+.meal-glucose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.meal-glucose svg { flex: none; opacity: 0.9; }
+.meal-glucose__val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.meal-glucose__verdict { font-weight: 600; }
+.meal-glucose__target { color: var(--ink-3); font-size: 12px; margin-left: auto; }
+.meal-glucose--in { color: var(--good); }
+.meal-glucose--in .meal-glucose__verdict { color: var(--good); }
+.meal-glucose--above { color: var(--warn); }
+.meal-glucose--above .meal-glucose__verdict { color: var(--warn); }
+.meal-glucose--hint {
+  color: var(--ink-3);
+  background: transparent;
+  border: 1px dashed var(--hair, var(--surface-2));
+  font-style: italic;
+}
+
+.glucose-breakdown {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 14px 14px 8px;
+  margin: 16px 0;
+}
+.glucose-breakdown__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.glucose-breakdown__title { font-size: 15px; font-weight: 600; color: var(--ink); }
+.glucose-window-toggle { display: flex; gap: 6px; }
+.chip-sm {
+  appearance: none;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  color: var(--ink-2);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chip-sm.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.glucose-bd-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--surface-2);
+}
+.glucose-bd-row__meal { flex: 1; color: var(--ink); font-size: 14px; font-weight: 500; }
+.glucose-bd-row__avg {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 44px;
+  text-align: right;
+}
+.glucose-bd-row.in .glucose-bd-row__avg    { color: var(--good); }
+.glucose-bd-row.above .glucose-bd-row__avg { color: var(--warn); }
+.glucose-bd-row__rate { color: var(--ink-3); font-size: 12px; min-width: 96px; text-align: right; }

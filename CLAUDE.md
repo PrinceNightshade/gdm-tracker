@@ -68,8 +68,18 @@ repo for rationale.
       `removeGlucoseReading`, `getGlucoseForDate`, `getGlucoseStats`,
       `isGlucoseInRange`. NOTE: `getWeight*` store fns are now dead (no UI caller)
       — safe to prune in a later cleanup.
-- [ ] **Phase 3 — Meal ↔ glucose insights.** Auto-pair readings to meals; spike
-      correlation; in-range rate over time. Reuses the insight carousel.
+- [x] **Phase 3 — Meal ↔ glucose insights (scope A+B).** The payoff loop.
+      (A) Daily view: each meal card shows its paired post-meal reading — green
+      "In range" / amber "Above target" vs the post-meal target — or, if carbs
+      are logged but no reading yet (today only), a dashed "Test ~Nhr after
+      eating" nudge. (B) Glucose tab: "By meal" breakdown card with avg + in-range
+      rate per meal type and a 7/14/30-day window toggle (default 14). Above-target
+      tone softened from red to amber app-wide (badges + readings log). Pairing is
+      type+date match (latest reading of that type that day); timestamps allow a
+      tighter time-window later with no migration. Store: `getReadingForMeal`,
+      `getGlucoseByMealType`, `mealTypeToGlucoseType`. ui.js stays store-free —
+      app.js builds a plain `pairing` descriptor passed to `renderMealSection`.
+      Scope C (repurpose carousel insight slide) deferred.
 - [ ] **Phase 4 — Calendar handoff.** "Remind me to test in 1hr" → .ics with alarm.
 - [ ] **Phase 5 — Doctor export.** Clean readings + meals log (CSV / printable) for OB.
 

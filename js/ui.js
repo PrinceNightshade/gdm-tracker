@@ -338,7 +338,31 @@ export function renderDailySummaryCarousel(totals, goals, insights = [], current
 
 // ── Meal Section ──
 
-export function renderMealSection(mealType, foods, { onAdd, onRemove, onToggleFav, onFoodClick }, favorites = []) {
+// Glucose pairing badge shown at the foot of a meal card (Phase 3). `pairing`
+// is a plain descriptor built in app.js so ui.js stays free of store imports:
+//   { reading: { value, status: 'in'|'above' } | null, target, hint }
+function renderMealGlucoseBadge(pairing) {
+  if (!pairing) return null;
+  const { reading, hint, target } = pairing;
+  if (reading) {
+    const above = reading.status === 'above';
+    const badge = el('div', { className: `meal-glucose ${above ? 'meal-glucose--above' : 'meal-glucose--in'}` });
+    badge.appendChild(svgIcon('i-glucose', 14));
+    badge.appendChild(el('span', { className: 'meal-glucose__val', textContent: String(reading.value) }));
+    badge.appendChild(el('span', { className: 'meal-glucose__verdict', textContent: above ? 'Above target' : 'In range' }));
+    if (target) badge.appendChild(el('span', { className: 'meal-glucose__target', textContent: `target <${target}` }));
+    return badge;
+  }
+  if (hint) {
+    const h = el('div', { className: 'meal-glucose meal-glucose--hint' });
+    h.appendChild(svgIcon('i-glucose', 14));
+    h.appendChild(el('span', { textContent: hint }));
+    return h;
+  }
+  return null;
+}
+
+export function renderMealSection(mealType, foods, { onAdd, onRemove, onToggleFav, onFoodClick }, favorites = [], pairing = null) {
   const mealIconMap = {
     breakfast: 'i-meal-breakfast',
     lunch:     'i-meal-lunch',
@@ -447,6 +471,9 @@ export function renderMealSection(mealType, foods, { onAdd, onRemove, onToggleFa
     section.appendChild(el('div', { className: 'meal-empty-hint', textContent: 'TAP TO COMPOSE' }));
     section.addEventListener('click', () => onAdd(mealType));
   }
+
+  const badge = renderMealGlucoseBadge(pairing);
+  if (badge) section.appendChild(badge);
 
   return section;
 }

@@ -536,6 +536,48 @@ export function getGlucoseStats(days = 7) {
   };
 }
 
+// Map a meal section type to its glucose reading type ('snacks' → 'snack';
+// the meals bucket is plural, the glucose type is singular).
+export function mealTypeToGlucoseType(mealType) {
+  return mealType === 'snacks' ? 'snack' : mealType;
+}
+
+// The post-meal reading paired to a meal on a given day: the latest reading
+// that day whose type matches the meal. Phase 3 pairing is intentionally simple
+// (match on type + date); the stored timestamps allow tighter time-window
+// pairing later without a data migration.
+export function getReadingForMeal(dateStr, mealType) {
+  const gtype = mealTypeToGlucoseType(mealType);
+  const matches = getGlucoseForDate(dateStr).filter(r => r.type === gtype);
+  if (matches.length === 0) return null;
+  return matches.reduce((a, b) => (b.ts > a.ts ? b : a));
+}
+
+// Average glucose + in-range rate per post-meal type over the last N days.
+// This is the core of the "which meals spike me" insight. Returns only types
+// that have at least one reading, each with its sample size.
+export function getGlucoseByMealType(days = 14) {
+  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+  const recent = getAllGlucose().filter(r => r.ts >= cutoff && r.type !== 'fasting');
+  const byType = {};
+  for (const t of GLUCOSE_TYPES.filter(x => x !== 'fasting')) {
+    byType[t] = { type: t, values: [], inRange: 0 };
+  }
+  for (const r of recent) {
+    if (!byType[r.type]) continue;
+    byType[r.type].values.push(r.value);
+    if (isGlucoseInRange(r)) byType[r.type].inRange++;
+  }
+  return Object.values(byType)
+    .filter(b => b.values.length > 0)
+    .map(b => ({
+      type: b.type,
+      count: b.values.length,
+      inRange: b.inRange,
+      avg: Math.round(b.values.reduce((s, v) => s + v, 0) / b.values.length),
+    }));
+}
+
 // Suggest the likely reading type from the time of day, so the common case is
 // one tap. She can always override. Hours align with the app's meal times
 // (breakfast 07:00, lunch 12:30, dinner 18:30) plus a 1–2hr post-meal offset.

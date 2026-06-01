@@ -98,7 +98,19 @@ repo for rationale.
       now+1hr; the "iOS opens Calendar + alarm actually fires" step can only be
       confirmed on her iPhone. If the blob download doesn't surface the Calendar
       import sheet on iOS, swap `downloadICS` for a `data:text/calendar` nav.
-- [ ] **Phase 5 — Doctor export.** Clean readings + meals log (CSV / printable) for OB.
+- [x] **Phase 5 — Doctor export.** "Export for appointment" button at the foot of
+      the Glucose tab opens a full-screen report overlay (`#report-overlay`).
+      `js/export.js` (pure data→string, store/DOM-free): `buildGlucoseGrid` →
+      date×slot logbook (Fasting / After B/L/D/Snack) showing the latest reading
+      per slot with above-target flagged; `buildCSV` → every raw reading
+      (RFC-4180, CRLF); `filterByDays`. Report has a summary band (in-range %, avg
+      fasting, avg post-meal), 7/14/30/All window toggle, an "Include meals"
+      checkbox (carbs-per-meal companion table), **Print / Save PDF**
+      (`window.print()` + an `@media print` block that hides all app chrome and
+      prints only the report in black-on-white), and **Download CSV** (reuses
+      `downloadICS` blob helper). CSV keeps every reading even when the grid
+      collapses a slot to its latest. Note: checkbox state is set via the
+      `.checked` PROPERTY, not `setAttribute` (attribute presence ignores value).
 
 ## Security
 Firestore rules unchanged from parent: all reads/writes scoped to `users/{userId}`

@@ -6,6 +6,7 @@ import * as fb from './firebase.js';
 import * as analytics from './analytics.js';
 import { initSW } from './sw-manager.js';
 import { buildTestReminderICS, downloadICS } from './calendar.js';
+import { buildGlucoseGrid, buildCSV, filterByDays, SLOTS } from './export.js';
 
 let currentDate = ui.todayStr();
 let currentView = 'daily'; // daily | glucose | goals
@@ -431,14 +432,12 @@ function renderGoals() {
     updated.heightFt = ftInput.value ? parseInt(ftInput.value) : null;
     const inInput = ui.$('[data-profile="heightIn"]', container);
     updated.heightIn = inInput.value ? parseInt(inInput.value) : null;
+    // Current weight lives on the profile (clinically relevant in pregnancy);
+    // it rides the existing profile cloud sync — no separate weight store.
+    const weightInput = ui.$('[data-profile="weight"]', container);
+    updated.currentWeight = weightInput && weightInput.value ? parseFloat(weightInput.value) : null;
     store.saveProfile(updated);
     fb.pushProfile(updated);
-
-    const weightInput = ui.$('[data-profile="weight"]', container);
-    if (weightInput && weightInput.value) {
-      store.saveWeight(ui.todayStr(), weightInput.value);
-      fb.pushWeight(store.getAllWeightEntries());
-    }
 
     if (store.isUnderage()) {
       renderAgeGate();
@@ -448,7 +447,7 @@ function renderGoals() {
     flashSaved(input);
   };
 
-  const currentWeight = store.getWeight(ui.todayStr());
+  const currentWeight = profile.currentWeight;
   const profileSummary = profileFilled
     ? `${profile.sex === 'male' ? 'M' : 'F'} · ${profile.heightFt}'${profile.heightIn || 0}"${currentWeight ? ` · ${currentWeight} lbs` : ''}`
     : null;
@@ -512,7 +511,7 @@ function renderGoals() {
           type: 'number',
           className: 'input-height',
           style: 'width:72px',
-          value: store.getWeight(ui.todayStr()) || '',
+          value: profile.currentWeight || '',
           placeholder: 'lbs',
           step: '0.1',
           dataset: { profile: 'weight' },
@@ -853,7 +852,204 @@ function renderGlucose() {
     section.appendChild(log);
   }
 
+  // ── Export for appointment (Phase 5) ──
+  if (store.getGlucoseReadings().length > 0) {
+    section.appendChild(ui.el('button', {
+      className: 'btn-secondary glucose-export-btn',
+      type: 'button',
+      textContent: 'Export for appointment',
+      onClick: () => openReport(),
+    }));
+  }
+
   container.appendChild(section);
+}
+
+// ── Doctor export report (Phase 5) ──
+
+let reportDays = 14;      // window: 7 | 14 | 30 | null(all)
+let reportShowMeals = true;
+
+function openReport() {
+  reportDays = 14;
+  reportShowMeals = true;
+  renderReport();
+  const overlay = ui.$('#report-overlay');
+  overlay.hidden = false;
+  document.body.classList.add('report-open');
+}
+
+function closeReport() {
+  ui.$('#report-overlay').hidden = true;
+  document.body.classList.remove('report-open');
+}
+
+function renderReport() {
+  const host = ui.$('#report-content');
+  host.innerHTML = '';
+
+  const targets = store.getGlucoseTargets();
+  const all = store.getGlucoseReadings();
+  const readings = filterByDays(all, reportDays);
+  const { rows, summary, range } = buildGlucoseGrid(readings, targets);
+
+  // ── Toolbar (screen only; hidden in print via CSS) ──
+  const toolbar = ui.el('div', { className: 'report-toolbar' });
+  toolbar.appendChild(ui.el('button', {
+    className: 'report-close', type: 'button', textContent: '✕ Close',
+    onClick: () => closeReport(),
+  }));
+
+  const windowToggle = ui.el('div', { className: 'report-window' },
+    [['7d', 7], ['14d', 14], ['30d', 30], ['All', null]].map(([label, d]) =>
+      ui.el('button', {
+        className: `chip-sm ${reportDays === d ? 'active' : ''}`,
+        type: 'button', textContent: label,
+        onClick: () => { reportDays = d; renderReport(); },
+      })
+    )
+  );
+  toolbar.appendChild(windowToggle);
+
+  // Set .checked as a PROPERTY (not attribute) — setAttribute('checked', false)
+  // still renders checked since presence is what counts.
+  const mealsCheckbox = ui.el('input', {
+    type: 'checkbox',
+    onChange: (e) => { reportShowMeals = e.target.checked; renderReport(); },
+  });
+  mealsCheckbox.checked = reportShowMeals;
+  const mealsToggle = ui.el('label', { className: 'report-meals-toggle' }, [
+    mealsCheckbox,
+    ui.el('span', { textContent: 'Include meals' }),
+  ]);
+  toolbar.appendChild(mealsToggle);
+
+  const actions = ui.el('div', { className: 'report-actions' }, [
+    ui.el('button', {
+      className: 'btn-primary', type: 'button', textContent: 'Print / Save PDF',
+      onClick: () => window.print(),
+    }),
+    ui.el('button', {
+      className: 'btn-secondary', type: 'button', textContent: 'Download CSV',
+      onClick: () => {
+        const csv = buildCSV(readings, targets, store.glucoseTypeLabel);
+        downloadICS(csv, 'glucose-log.csv'); // generic blob-download helper
+        showToast('CSV downloaded');
+      },
+    }),
+  ]);
+  toolbar.appendChild(actions);
+  host.appendChild(toolbar);
+
+  // ── Printable document ──
+  const doc = ui.el('div', { className: 'report-doc' });
+
+  doc.appendChild(ui.el('div', { className: 'report-head' }, [
+    ui.el('h1', { className: 'report-title', textContent: 'Blood Glucose Log' }),
+    ui.el('div', { className: 'report-sub', textContent:
+      range.days
+        ? `${range.from} – ${range.to} · ${range.days} day${range.days === 1 ? '' : 's'}`
+        : 'No readings in range' }),
+    ui.el('div', { className: 'report-sub', textContent:
+      `Targets: fasting < ${targets.fasting}, ${targets.window}hr post-meal < ${targets.postMeal} mg/dL` }),
+  ]));
+
+  // Summary band
+  doc.appendChild(ui.el('div', { className: 'report-summary' }, [
+    reportStat(`${summary.inRangePct}%`, `In range (${summary.inRange}/${summary.total})`),
+    reportStat(summary.avgFasting != null ? String(summary.avgFasting) : '—', 'Avg fasting'),
+    reportStat(summary.avgPostMeal != null ? String(summary.avgPostMeal) : '—', 'Avg post-meal'),
+  ]));
+
+  // Grid
+  if (rows.length === 0) {
+    doc.appendChild(ui.el('div', { className: 'report-empty', textContent: 'No readings in the selected range.' }));
+  } else {
+    doc.appendChild(buildGridTable(rows));
+    doc.appendChild(ui.el('div', { className: 'report-legend', textContent:
+      'Bold = above target. Each cell shows the latest reading for that slot; full detail in the CSV export.' }));
+  }
+
+  // Optional meals section
+  if (reportShowMeals && rows.length > 0) {
+    doc.appendChild(buildMealsSection(rows.map(r => r.dateKey)));
+  }
+
+  host.appendChild(doc);
+}
+
+function reportStat(value, label) {
+  return ui.el('div', { className: 'report-stat' }, [
+    ui.el('span', { className: 'report-stat__value', textContent: value }),
+    ui.el('span', { className: 'report-stat__label', textContent: label }),
+  ]);
+}
+
+function buildGridTable(rows) {
+  const table = ui.el('table', { className: 'report-grid' });
+  const thead = ui.el('thead', {}, [
+    ui.el('tr', {}, [
+      ui.el('th', { textContent: 'Date' }),
+      ...SLOTS.map(s => ui.el('th', { textContent: s.label })),
+    ]),
+  ]);
+  table.appendChild(thead);
+
+  const tbody = ui.el('tbody');
+  for (const row of rows) {
+    const tr = ui.el('tr', {}, [ui.el('td', { className: 'report-grid__date', textContent: row.dateLabel })]);
+    for (const cell of row.cells) {
+      if (cell.empty) {
+        tr.appendChild(ui.el('td', { className: 'report-grid__cell is-empty', textContent: '·' }));
+      } else {
+        const td = ui.el('td', { className: `report-grid__cell ${cell.over ? 'is-over' : ''}` });
+        td.appendChild(ui.el('span', { className: 'report-grid__val', textContent: String(cell.value) }));
+        td.appendChild(ui.el('span', { className: 'report-grid__time', textContent: cell.time }));
+        tr.appendChild(td);
+      }
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  return table;
+}
+
+// Meals companion: carbs per meal per day, for the same dates as the grid.
+function buildMealsSection(dateKeys) {
+  const wrap = ui.el('div', { className: 'report-meals' });
+  wrap.appendChild(ui.el('h2', { className: 'report-meals__title', textContent: 'Meals & carbs' }));
+
+  const table = ui.el('table', { className: 'report-grid report-grid--meals' });
+  table.appendChild(ui.el('thead', {}, [
+    ui.el('tr', {}, [
+      ui.el('th', { textContent: 'Date' }),
+      ui.el('th', { textContent: 'Breakfast' }),
+      ui.el('th', { textContent: 'Lunch' }),
+      ui.el('th', { textContent: 'Dinner' }),
+      ui.el('th', { textContent: 'Snacks' }),
+    ]),
+  ]));
+
+  const tbody = ui.el('tbody');
+  let anyCarbs = false;
+  for (const k of dateKeys) {
+    const d = new Date(k + 'T12:00:00');
+    const label = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    const tr = ui.el('tr', {}, [ui.el('td', { className: 'report-grid__date', textContent: label })]);
+    for (const mt of ['breakfast', 'lunch', 'dinner', 'snacks']) {
+      const carbs = store.getMealCarbs(k, mt);
+      if (carbs > 0) anyCarbs = true;
+      tr.appendChild(ui.el('td', { className: 'report-grid__cell', textContent: carbs > 0 ? `${carbs}g` : '·' }));
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+
+  if (!anyCarbs) {
+    wrap.appendChild(ui.el('div', { className: 'report-empty', textContent: 'No meals logged for these dates.' }));
+  }
+  return wrap;
 }
 
 // ── Add Food Modal ──

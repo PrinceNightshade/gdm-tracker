@@ -3,15 +3,14 @@ import * as store from './store.js';
 import { searchCommonFoods, searchFoodsFromAPI, lookupBarcode, analyzePhoto, debounce, getCommonFood } from './api.js';
 import * as ui from './ui.js';
 import * as fb from './firebase.js';
-import * as analytics from './analytics.js';
 import { initSW } from './sw-manager.js';
-import { buildTestReminderICS, downloadICS } from './calendar.js';
+import { buildTestReminderICS, downloadICS, downloadBlob } from './calendar.js';
 import { buildGlucoseGrid, buildCSV, filterByDays, SLOTS } from './export.js';
 
 let currentDate = ui.todayStr();
 let currentView = 'daily'; // daily | glucose | goals
 let glucoseBreakdownDays = 14; // window for the Glucose-tab by-meal breakdown (7/14/30)
-let currentInsightIndex = 0; // for cycling through analytics insights
+let currentInsightIndex = 0; // for cycling through carousel insight cards
 let activeCameraStream = null; // track live camera so closeModal can stop it
 let currentUser = null; // tracked separately from button rendering
 
@@ -283,13 +282,14 @@ function renderDaily() {
 
   // Get last-7-days totals for the insight card chart
   let totals7 = [];
+  let last7 = null;
   try {
-    const last7 = store.getLast7Days(currentDate).slice(0, 7);
+    last7 = store.getLast7Days(currentDate).slice(0, 7);
     totals7 = last7.map(d => store.getDayTotals(d));
   } catch (e) { /* graceful degradation */ }
 
   // Carousel (rings card + insight card) — no wrapping .daily-summary needed
-  container.appendChild(ui.renderDailySummaryCarousel(totals, goals, [], 0, totals7));
+  container.appendChild(ui.renderDailySummaryCarousel(totals, goals, [], 0, totals7, last7));
 
   // Action row: water chip | scan | log
   const waterChip = ui.renderWaterChip(store.getWater(currentDate), {
@@ -431,7 +431,7 @@ function renderGoals() {
   // ── Profile Section ──
   const saveProfile = (input) => {
     const updated = {};
-    const activeSex = ui.$('.toggle-btn.active', container);
+    const activeSex = ui.$('.toggle-btn.active[data-profile="sex"]', container);
     updated.sex = activeSex ? activeSex.dataset.value : null;
     const byInput = ui.$('[data-profile="birthYear"]', container);
     updated.birthYear = byInput.value ? parseInt(byInput.value) : null;
@@ -590,8 +590,14 @@ function renderGoals() {
     const updated = { ...store.getGoals() };
     const f = ui.$('[data-glucose="fasting"]', container);
     const p = ui.$('[data-glucose="postMeal"]', container);
-    if (f) updated.glucoseFasting = parseInt(f.value) || 0;
-    if (p) updated.glucosePostMeal = parseInt(p.value) || 0;
+    if (f) {
+      const val = parseInt(f.value);
+      updated.glucoseFasting = (Number.isFinite(val) && val > 0) ? val : store.DEFAULT_GOALS.glucoseFasting;
+    }
+    if (p) {
+      const val = parseInt(p.value);
+      updated.glucosePostMeal = (Number.isFinite(val) && val > 0) ? val : store.DEFAULT_GOALS.glucosePostMeal;
+    }
     const activeWin = ui.$('.glucose-window .toggle-btn.active', container);
     if (activeWin) updated.postMealWindow = parseInt(activeWin.dataset.value);
     store.saveGoals(updated);
@@ -804,7 +810,7 @@ function renderGlucose() {
     }));
   } else {
     breakdown.forEach(b => {
-      const above = b.avg > targets.postMeal;
+      const above = b.avg >= targets.postMeal; // strict in-range: at-limit counts as above
       bdCard.appendChild(ui.el('div', { className: `glucose-bd-row ${above ? 'above' : 'in'}` }, [
         ui.el('span', { className: 'glucose-bd-row__meal', textContent: ui.capitalize(store.glucoseTypeLabel(b.type).replace('After ', '')) }),
         ui.el('span', { className: 'glucose-bd-row__avg', textContent: String(b.avg) }),
@@ -940,7 +946,7 @@ function renderReport() {
       className: 'btn-secondary', type: 'button', textContent: 'Download CSV',
       onClick: () => {
         const csv = buildCSV(readings, targets, store.glucoseTypeLabel);
-        downloadICS(csv, 'glucose-log.csv'); // generic blob-download helper
+        downloadBlob(csv, 'glucose-log.csv', 'text/csv;charset=utf-8');
         showToast('CSV downloaded');
       },
     }),

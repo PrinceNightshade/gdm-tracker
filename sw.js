@@ -9,9 +9,14 @@ const ASSETS = [
   '/gdm-tracker/js/api.js',
   '/gdm-tracker/js/ui.js',
   '/gdm-tracker/js/calendar.js',
-  '/gdm-tracker/js/analytics.js',
-  '/gdm-tracker/js/ui-analytics.js',
+  '/gdm-tracker/js/common-foods.js',
+  '/gdm-tracker/js/export.js',
+  '/gdm-tracker/js/firebase.js',
+  '/gdm-tracker/js/pulse-theme.js',
+  '/gdm-tracker/js/sw-manager.js',
   '/gdm-tracker/manifest.json',
+  '/gdm-tracker/icons/icon-192.png',
+  '/gdm-tracker/icons/icon-512.png',
 ];
 
 self.addEventListener('install', e => {

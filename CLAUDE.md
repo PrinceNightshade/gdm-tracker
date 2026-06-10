@@ -122,6 +122,22 @@ repo for rationale.
       defaults: changing `DEFAULT_GOALS` only affects accounts with no saved
       goals yet. If she already saved goals on her phone before this deploy, set
       breakfast/lunch/dinner = 30 and snacks = 15 on her Goals page.
+- [x] **Code-review fixes (Jun 2026).** (1) `getStreak` built date keys via
+      `toISOString()` (UTC) — evenings US time it pointed at tomorrow; now uses
+      the local `todayStr()`/`shiftDate()` keys like the rest of the app.
+      (2) **In-range is now strict** (`value < target`) everywhere — store,
+      meal badges, report grid, CSV — matching the on-screen "target <95/<140"
+      copy; a reading exactly at the limit flags as above (conservative).
+      (3) CSV export downloads as `text/csv` via new generic `downloadBlob`
+      (was reusing `downloadICS`'s `text/calendar` MIME — iOS could route it to
+      Calendar import). (4) Goals: sex-toggle save selector scoped with
+      `[data-profile="sex"]` (could previously grab the 1hr/2hr glucose toggle
+      when sex unset and save sex='1'); clearing a glucose-target field falls
+      back to defaults instead of saving 0 (which made every reading "above").
+      (5) SW precache completed (common-foods, export, firebase, pulse-theme,
+      sw-manager, icons). (6) Pruned dead `analytics.js`/`ui-analytics.js` and
+      unused redirect-auth imports. (7) Insight-card bars now scale to actual
+      protein vs goal (was `Math.random()`) with real weekday labels.
 
 ## Security
 Firestore rules unchanged from parent: all reads/writes scoped to `users/{userId}`

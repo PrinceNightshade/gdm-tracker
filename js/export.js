@@ -64,7 +64,7 @@ export function buildGlucoseGrid(readings, targets) {
         slot: s.key,
         value: r.value,
         time: timeLabel(r.ts),
-        over: r.value > targetFor(r.type, targets),
+        over: r.value >= targetFor(r.type, targets),
       };
     });
     return { dateKey: k, dateLabel: dateLabel(k), cells };
@@ -72,7 +72,7 @@ export function buildGlucoseGrid(readings, targets) {
 
   // Summary across all readings in range.
   const total = readings.length;
-  const inRange = readings.filter(r => r.value <= targetFor(r.type, targets)).length;
+  const inRange = readings.filter(r => r.value < targetFor(r.type, targets)).length;
   const fasting = readings.filter(r => r.type === 'fasting');
   const postMeal = readings.filter(r => r.type !== 'fasting');
   const avg = list => list.length
@@ -120,7 +120,7 @@ export function buildCSV(readings, targets, mealLabelFor) {
       label,
       r.value,
       target,
-      r.value <= target ? 'yes' : 'no',
+      r.value < target ? 'yes' : 'no',
     ].map(csvField).join(','));
   }
   return lines.join('\r\n') + '\r\n';

@@ -69,13 +69,10 @@ export function buildTestReminderICS({ mealType, testTime, target, window }) {
   ].join('\r\n') + '\r\n';
 }
 
-// Trigger a download / open of the .ics so the OS offers to add it to Calendar.
-// Blob + <a download> is the broadly-compatible path (desktop + modern iOS).
-// NOTE: the actual "iOS opens Calendar with the alarm" step can only be
-// confirmed on-device; if it doesn't surface on her iPhone, swap this for a
-// `data:text/calendar` navigation fallback.
-export function downloadICS(ics, filename = 'reminder.ics') {
-  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+// Trigger a download / open of a Blob via a temporary <a download> link.
+// Generic helper shared by downloadICS (Calendar) and CSV export.
+export function downloadBlob(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -86,4 +83,13 @@ export function downloadICS(ics, filename = 'reminder.ics') {
   document.body.removeChild(a);
   // Revoke after a tick so the open/import has a chance to read the blob.
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Trigger a download / open of the .ics so the OS offers to add it to Calendar.
+// Blob + <a download> is the broadly-compatible path (desktop + modern iOS).
+// NOTE: the actual "iOS opens Calendar with the alarm" step can only be
+// confirmed on-device; if it doesn't surface on her iPhone, swap this for a
+// `data:text/calendar` navigation fallback.
+export function downloadICS(ics, filename = 'reminder.ics') {
+  downloadBlob(ics, filename, 'text/calendar;charset=utf-8');
 }

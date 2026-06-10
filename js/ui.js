@@ -183,27 +183,35 @@ export function renderDailySummaryRings(totals, goals) {
 
 // ── Insight card (Pulse carousel slide 2) ──
 
-export function renderInsightCard(totals7, goals) {
+export function renderInsightCard(totals7, goals, last7 = null) {
   // Compute protein hit booleans for the last 7 days
-  const proteinGoal = goals.protein || 150;
+  const proteinGoal = goals.protein || 90;
   const hits = (totals7 || []).map(t => t && (t.protein || 0) >= proteinGoal);
   const hitCount = hits.filter(Boolean).length;
   const dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   // Pick a secondary trend — fat (simplest to derive inline)
-  const fatGoal = goals.fat || 65;
+  const fatGoal = goals.fat || 70;
   const fatOver = (totals7 || []).filter(t => t && (t.fat || 0) > fatGoal).length;
   const hasFatTrend = fatOver >= 3;
 
-  // Build chart bars
+  // Build chart bars — height proportional to that day's protein vs goal
   const chartEl = el('div', { className: 'insight-card__chart' });
   const maxHeight = 60;
   const minHeight = 30;
   hits.forEach((hit, i) => {
-    const h = minHeight + Math.round(Math.random() * (maxHeight - minHeight));
+    const totalProtein = (totals7 && totals7[i] && totals7[i].protein) || 0;
+    const ratio = proteinGoal > 0 ? Math.min(totalProtein / proteinGoal, 1) : 0;
+    const h = Math.round(minHeight + ratio * (maxHeight - minHeight));
     const bar = el('div', { className: `bar${hit ? ' hit' : ''}` });
     bar.style.setProperty('--h', `${h}px`);
-    bar.appendChild(el('span', { textContent: dayLabels[i % 7] }));
+    // Real weekday label from the matching date when available, else fall
+    // back to the hardcoded Mon–Sun labels.
+    const dateStr = last7 && last7[i];
+    const label = dateStr
+      ? new Date(dateStr + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'narrow' })
+      : dayLabels[i % 7];
+    bar.appendChild(el('span', { textContent: label }));
     chartEl.appendChild(bar);
   });
 
@@ -264,7 +272,7 @@ export function renderInsightCard(totals7, goals) {
   return card;
 }
 
-export function renderDailySummaryCarousel(totals, goals, insights = [], currentInsightIndex = 0, totals7 = null) {
+export function renderDailySummaryCarousel(totals, goals, insights = [], currentInsightIndex = 0, totals7 = null, last7 = null) {
   const carouselWrapper = el('div', { className: 'carousel-wrapper' });
   const carousel = el('div', { className: 'daily-carousel' });
 
@@ -293,7 +301,7 @@ export function renderDailySummaryCarousel(totals, goals, insights = [], current
   carousel.appendChild(ringsCard);
 
   // Card 2: Pulse insight card
-  const insightCard = renderInsightCard(totals7, goals);
+  const insightCard = renderInsightCard(totals7, goals, last7);
   carousel.appendChild(insightCard);
 
   // Page indicator dots

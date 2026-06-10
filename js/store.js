@@ -318,11 +318,13 @@ export function getGlucoseForDate(dateStr) {
   return getAllGlucose().filter(r => dateKeyForTs(r.ts) === dateStr);
 }
 
-// A reading is "in range" if it's at or under the applicable target.
+// A reading is "in range" if it's strictly under the applicable target
+// (the UI prints strict targets like "fasting < 95"; a reading exactly at
+// the limit is flagged as above target — the conservative direction).
 export function isGlucoseInRange(reading) {
   const t = getGlucoseTargets();
   const target = reading.type === 'fasting' ? t.fasting : t.postMeal;
-  return reading.value <= target;
+  return reading.value < target;
 }
 
 // Stats over the last N days (default 7): in-range tally + averages by class.
@@ -607,11 +609,9 @@ export function getFoodsForRange(startDate, endDate) {
 
 export function getStreak() {
   let streak = 0;
-  const today = new Date();
+  const today = todayStr();
   for (let i = 0; i < 365; i++) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    const dateStr = d.toISOString().split('T')[0];
+    const dateStr = shiftDate(today, -i);
     const day = getDay(dateStr);
     const total = Object.values(day.meals || {}).reduce((sum, arr) => sum + (arr?.length || 0), 0);
     if (total === 0) {

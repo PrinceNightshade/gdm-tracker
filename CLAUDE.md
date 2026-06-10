@@ -138,6 +138,15 @@ repo for rationale.
       sw-manager, icons). (6) Pruned dead `analytics.js`/`ui-analytics.js` and
       unused redirect-auth imports. (7) Insight-card bars now scale to actual
       protein vs goal (was `Math.random()`) with real weekday labels.
+- [x] **Add-food modal UX (Jun 2026, mirrored in meal-tracker).** (1) Search
+      scroll fires once per query in `doSearch` (not on phase-2 API append) and
+      `.search-results` has `scroll-margin-top: 64px` so the top result isn't
+      tucked under the sticky search row. (2) iOS focus auto-zoom fixed: all
+      form inputs ≥16px + `max(16px, 1em)` element guard + `maximum-scale=1`
+      viewport (auto-zoom only; user pinch still works). (3) Search dedup uses
+      `normalizeFoodKey` (api.js: lowercase, accent-strip, collapse
+      punctuation/whitespace) across api.js + app.js `seen` sets; store.js
+      blocklist matching left exact-lowercase on purpose.
 
 ## Security
 Firestore rules unchanged from parent: all reads/writes scoped to `users/{userId}`
